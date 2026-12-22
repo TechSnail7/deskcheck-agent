@@ -6,7 +6,7 @@
 
 Use the same prompt box for different kinds of work. Try “Build a flashcard app for studying Spanish”, “Draft an invitation to our product launch” or attach a Word file and ask “Convert this DOCX to PDF”. Approve each file before saving it. Click the application title to try an isolated preview.
 
-The Vercel site runs in your browser. It uses a ready browser language model when available. Otherwise it requests approval to download Qwen3.5 2B through WebLLM (roughly 1–2 GB on first use). This requires WebGPU, sufficient graphics memory and access to Hugging Face and GitHub. Use a recent desktop browser with hardware acceleration. No prompt is sent to a hosted inference API.
+The public site uses Gemini through a Vercel Function and Vercel AI Gateway. Visitors do not need a model download, GPU or API key. Before a cloud request, review the prompt and any extracted document text. Approving sends that content to Vercel and Google. Do not submit confidential material. File saving requires separate approval.
 
 Tasks, notes, public repository lookups and text-only DOCX-to-PDF conversion work without an AI model. Ask “List repos for octocat” to choose an account. Tasks and notes use local browser storage. Save downloads before reloading. Browser previews use temporary storage. The public version disables private GitHub access and issue publishing. Use the Python version for those integrations, native Word export and additional file formats.
 
@@ -21,7 +21,9 @@ npm run build
 npm test
 ```
 
-Publish only `hosted/dist` as a static site. The build copies the shared dashboard and browser libraries without local workspaces, tokens or model weights.
+Deploy from `hosted/dist` with `npx vercel deploy --prod`. The build includes a Node.js function under `api/generate.js`. The function uses the Vercel project's OIDC identity or a server-side `AI_GATEWAY_API_KEY`. Do not add keys to the browser or repository. AI Gateway usage draws on the deployment owner's credits. Monitor usage and configure a project budget before sharing widely.
+
+## Local Python version
 
 Ask Deskcheck to build an app, draft content, work with a file or manage your workspace. It runs a local language model and keeps approvals in the browser. A request to create something produces an answer or a file. Saving a reminder and publishing an issue are separate actions.
 

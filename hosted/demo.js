@@ -82,18 +82,10 @@ const demoRequest = (() => {
     });
   }
   async function generate(request, source="") {
-    const run = () => compose(request, source, saveFile, done, pdf);
-    if (engine || (window.LanguageModel && await LanguageModel.availability() === "available"))
-      return run();
-    if (!navigator.gpu || !await navigator.gpu.requestAdapter())
-      throw Error("This browser needs WebGPU or an installed browser AI model. Try desktop Chrome or Edge with hardware acceleration enabled, or run the local Python agent.");
-    return review("load_model", {
-      title:"Qwen3.5 2B · roughly 1–2 GB on first use",
-      description:"Download model files from Hugging Face and GitHub. Your prompt and documents stay in this browser."
-    }, async () => {
-      await loadEngine();
-      return run();
-    });
+    if (request.length + source.length > 12000)
+      throw Error("Shorten the request and source to 12,000 characters combined.");
+    return review("cloud_request", {request,source},
+      () => compose(request, source, saveFile, done, pdf));
   }
   async function plan({request,attachment}) {
     if (attachment) {
@@ -125,7 +117,7 @@ const demoRequest = (() => {
     return generate(request,"");
   }
   return async (path, data) => {
-    if (path==="board") return {...load(),builds,model:engine ? modelId : "Uses built-in browser AI or loads Qwen with approval on WebGPU devices."};
+    if (path==="board") return {...load(),builds,model:"Vercel AI Gateway · Gemini",online:true};
     if (path==="plan") return plan(data);
     if (path==="action") return workspace(data.action);
     const saved=pending;

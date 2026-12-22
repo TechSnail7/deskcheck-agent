@@ -14,9 +14,11 @@ function browser(t, replies = []) {
   w.HTMLElement.prototype.scrollIntoView=()=>{};
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   w.HTMLDialogElement.prototype.close=function(){this.open=false;};
-  Object.assign(w,{TextDecoder,TextEncoder,Blob,LanguageModel:{
-    availability:async()=>"available",
-    create:async()=>({prompt:async()=>replies.shift(), destroy(){}}),
+  w.sent=[];
+  Object.assign(w,{TextDecoder,TextEncoder,Blob,fetch:async (url, options)=>{
+    assert.equal(url,"/api/generate");
+    w.sent.push(JSON.parse(options.body));
+    return {ok:true,json:async()=>({format:replies.shift(),content:replies.shift()})};
   }});
   w.URL.createObjectURL=blob=>{w.saved=blob;return "blob:https://example.org/123";};
   for (const name of ["fflate.js","jspdf.js"]) w.eval(read(name));
@@ -39,14 +41,20 @@ test("workspace approval, cancellation and replay protection",async t=>{
 test("model can return different content without task creation",async t=>{
   const w=browser(t,["chat","Draft","html","<html><body>Example</body></html>",
     "zip","=== FILE: ../bad.py ===\nprint(1)"]);
-  assert.equal((await w.api("plan",{request:"Write a brief"})).results[0].data.answer,"Draft");
-  const plan=await w.api("plan",{request:"Create a task manager app"});
+  const ask = async request=>decide(w,(await w.api("plan",{request})).review);
+  const first = await w.api("plan",{request:"Write a brief"});
+  assert.equal(first.review.tool,"cloud_request");
+  await decide(w,first.review,false);
+  assert.equal(w.sent.length,0);
+  assert.equal((await ask("Write a brief")).results[0].data.answer,"Draft");
+  assert.deepEqual(w.sent,[{request:"Write a brief",source:""}]);
+  const plan=await ask("Create a task manager app");
   assert.equal(plan.review.fields.format,"html");
   assert.equal(w.saved,undefined);
   await decide(w,plan.review);
   assert.match(await w.saved.text(),/Content-Security-Policy/);
   assert.equal((await w.api("board")).tasks.length,0);
-  await assert.rejects(w.api("plan",{request:"Build a CLI project"}),/Invalid project path/);
+  await assert.rejects(ask("Build a CLI project"),/Invalid project path/);
 });
 
 test("DOCX to PDF stays local and waits for review",async t=>{
@@ -57,5 +65,28 @@ test("DOCX to PDF stays local and waits for review",async t=>{
     attachment:{name:"sample.docx",base64:Buffer.from(bytes).toString("base64")}});
   assert.equal(w.saved,undefined);
   await decide(w,review);
+  assert.equal(w.sent.length,0);
   assert.match(await w.saved.text(),/^%PDF-[\s\S]*Demo text/);
+});
+
+test("gateway restricts requests and keeps credentials server-side",async t=>{
+  const handler=require("./api/generate.js");
+  const req={method:"POST",headers:{host:"example.org",origin:"https://example.org",
+    "content-type":"application/json","x-vercel-oidc-token":"test-token"},
+    body:{request:"Write a haiku",source:""}};
+  const res={setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;}};
+  let calls=0;
+  t.mock.method(global,"fetch",async (url,options)=>{
+    calls++;
+    assert.equal(url,"https://ai-gateway.vercel.sh/v1/chat/completions");
+    assert.equal(JSON.parse(options.body).max_tokens,5000);
+    return {ok:true,json:async()=>({choices:[{finish_reason:"stop",message:{content:"chat\nRain"}}]})};
+  });
+  await handler({...req,body:{...req.body,model:"other"}},res);
+  assert.equal(res.code,400);
+  await handler({...req,headers:{...req.headers,origin:"https://other.org"}},res);
+  assert.equal(res.code,403);
+  assert.equal(calls,0);
+  await handler(req,res);
+  assert.deepEqual(res.body,{format:"chat",content:"Rain"});
 });

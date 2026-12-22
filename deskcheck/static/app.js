@@ -23,7 +23,7 @@ const paths = {
   check: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6",
 };
 const labels = {
-  load_model: "Enable on-device AI",
+  cloud_request: "Send to cloud AI?",
   save_file: "Save a new file",
   reply: "Local answer",
   add_task: "Add task",
@@ -118,7 +118,7 @@ async function refresh() {
   $("#repos").hidden = !board.repo && !hosted;
   if (!mode) input.placeholder = promptHint();
   $("#status").classList.toggle("online", board.online);
-  $("#status span").textContent = hosted ? "Browser demo" : board.online ? "Model online" : "Model offline";
+  $("#status span").textContent = hosted ? "Cloud AI" : board.online ? "Model online" : "Model offline";
   render();
 }
 function promptHint() {
@@ -336,8 +336,9 @@ function openReview(item) {
   const pairs = [];
   const listing = item.tool === "list_repos";
   const saving = item.tool === "save_file";
-  if (item.tool === "load_model") {
-    pairs.push(["Download", f.title], ["Privacy", f.description]);
+  if (item.tool === "cloud_request") {
+    pairs.push(["Request", f.request]);
+    if (f.source) pairs.push(["Extracted text", f.source]);
   } else if (saving) {
     if (f.source) pairs.push(["Original file", f.source]);
     pairs.push(["New file", f.title + "." + f.format]);
@@ -360,7 +361,7 @@ function openReview(item) {
     el(
       "p",
       external ? "error" : "",
-      item.tool === "load_model" ? "Requires WebGPU and enough memory. The download may take several minutes." : saving
+      item.tool === "cloud_request" ? "This sends the text above through Vercel AI Gateway to Google Gemini. Avoid sharing secrets." : saving
         ? (f.conversion ? "Only convert trusted documents. Your original stays unchanged. Text conversion may change layout."
           : "Save a new local file. Generated code can contain errors. Inspect it before running it outside the preview.")
         : external
@@ -370,7 +371,7 @@ function openReview(item) {
           : "This change will be saved to your local workspace.",
     ),
   );
-  if (saving && f.preview) details.querySelector(".fields div:last-child").classList.add("filePreview");
+  if ((saving && f.preview) || (item.tool === "cloud_request" && f.source)) details.querySelector(".fields div:last-child").classList.add("filePreview");
   if (item.remaining.length) {
     details.append(el("p", "", "Next in this request"));
     for (const next of item.remaining)
@@ -386,7 +387,7 @@ function openReview(item) {
   }
   $("#approve").textContent = external ? "Approve & publish" : listing ? "Approve & list" : "Approve";
   if (saving) $("#approve").textContent = f.conversion ? "Approve & convert" : "Approve & save";
-  if (item.tool === "load_model") $("#approve").textContent = "Approve & load";
+  if (item.tool === "cloud_request") $("#approve").textContent = "Approve & send";
   $("#decline").disabled = false;
   dialog.showModal();
   // A second click on a previous step must not approve the new preview.
@@ -491,16 +492,16 @@ async function submit(endpoint, body) {
   $("#send").disabled = true;
   $("#approve").disabled = $("#decline").disabled = true;
   const decision = endpoint === "decision";
-  if (decision && body.approve && review.tool === "load_model") {
+  if (decision && body.approve && review.tool === "cloud_request") {
     dialog.close();
-    report("Loading on-device AI…");
+    report("Generating with cloud AI…");
   }
   if (decision && body.approve && review.tool === "list_repos") $("#approve").textContent = "Loading…";
   if (decision && body.approve && review.tool === "save_file") $("#approve").textContent = "Working…";
   if (!decision) receipts = [];
   const original = input.value;
   if (!decision && page() === "agent")
-    report(endpoint === "plan" ? "Working locally… Generating code can take a few minutes." : "Checking your request…");
+    report(endpoint === "plan" && !hosted ? "Working locally… Generating code can take a few minutes." : "Checking your request…");
   response.classList.add("working");
   try {
     const result = await api(endpoint, body);
@@ -631,7 +632,7 @@ $("#settings").onclick =
     () => {
       $("#config").replaceChildren(
         fields([
-          ["Local model", hosted ? board.model : board.online ? board.model + " · Online" : "Offline · Shortcuts available"],
+          [hosted ? "Cloud model" : "Local model", hosted ? board.model : board.online ? board.model + " · Online" : "Offline · Shortcuts available"],
           ["GitHub", hosted ? "Public repositories only. Publishing is disabled." : board.repo || "Disabled · Start with --github to enable"],
           ...(hosted ? [["Storage", "Tasks and notes stay in this browser. Downloads expire on reload."],
                         ["PDF export", "Text only. Images and layout are omitted."]] : []),
