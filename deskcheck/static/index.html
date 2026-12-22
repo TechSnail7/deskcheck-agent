@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="csrf" content="__CSRF__" />
+    <title>Deskcheck · Workspace</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%236750dc'/%3E%3Cpath d='M8 16l6 6 10-12' stroke='white' stroke-width='4' fill='none'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar wrap">
+        <a class="brand" href="#agent">
+          <svg width="35" height="35" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect width="36" height="36" rx="11" fill="#6851e6" />
+            <path
+              d="M8 18l7 7 13-15"
+              stroke="white"
+              stroke-width="3.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path d="M7 10h9M7 14h5" stroke="#d7ceff" stroke-width="2.2" stroke-linecap="round" /></svg
+          >Deskcheck
+        </a>
+        <nav aria-label="Workspace">
+          <a href="#agent" data-icon="spark">Agent</a>
+          <a href="#tasks" data-icon="task">Tasks</a>
+          <a href="#notes" data-icon="note">Notes</a>
+          <a href="#activity" data-icon="history">Activity</a>
+        </nav>
+        <div class="tools">
+          <button id="status" aria-label="Connection details"><i></i><span>Connecting</span></button>
+          <button id="settings" class="iconBtn" aria-label="Workspace settings" data-icon="gear"></button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section id="home">
+        <div class="landscape"></div>
+        <div class="wrap">
+          <div class="intro">
+            <h1>How can I help today?<span data-icon="spark"></span></h1>
+            <p>Manage tasks, capture notes, and review actions in one place.</p>
+          </div>
+          <form id="composer">
+            <div id="mode" hidden></div>
+            <textarea
+              id="request"
+              aria-label="Ask Deskcheck"
+              rows="2"
+              maxlength="2000"
+              required
+              placeholder="Ask Deskcheck to do something…"
+            ></textarea>
+            <div class="row">
+              <button class="assurance" type="button" data-icon="shield">
+                Approval required for changes
+              </button>
+              <button id="send" class="primary" type="submit">
+                <span>Send</span><span data-icon="send"></span>
+              </button>
+            </div>
+          </form>
+          <div class="shortcuts">
+            <button data-mode="add_task" data-icon="plusBox">Add task</button>
+            <button data-mode="save_note" data-icon="pen">Save note</button>
+            <button data-mode="search_notes" data-icon="search">Find notes</button>
+            <button id="list" data-icon="list">List tasks</button>
+          </div>
+          <div id="response" hidden aria-live="polite"></div>
+        </div>
+      </section>
+      <section class="wrap" id="workspace">
+        <div class="row titlebar">
+          <h2>Your workspace</h2>
+          <button class="refresh" data-icon="sync">Refresh</button>
+        </div>
+        <div id="panels"></div>
+      </section>
+    </main>
+    <dialog id="review" aria-labelledby="reviewHeading">
+      <div class="reviewLabel" data-icon="shield">Approval required</div>
+      <h2 id="reviewHeading">Review action</h2>
+      <div id="details"></div>
+      <div class="actions">
+        <button id="decline" autofocus>Decline</button>
+        <button id="approve" class="primary">Approve</button>
+      </div>
+    </dialog>
+    <dialog id="preferences" aria-labelledby="prefHeading">
+      <div class="row">
+        <h2 id="prefHeading">Workspace settings</h2>
+        <button data-icon="close" class="iconBtn" aria-label="Close settings"></button>
+      </div>
+      <div id="config"></div>
+      <label class="row"><span>Show landscape</span><input type="checkbox" id="scenery" /></label>
+      <p>
+        Every change needs your approval. Each preview expires in five minutes. Declining stops the rest
+        of the plan.
+      </p>
+    </dialog>
+    <div id="toast" hidden role="status"></div>
+  </body>
+</html>

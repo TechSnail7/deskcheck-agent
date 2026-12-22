@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1500 300" preserveAspectRatio="none">
+<defs>
+  <linearGradient id="sky" x2=".15" y2="1">
+    <stop stop-color="#dedfff"/><stop offset=".57" stop-color="#fae8f5"/><stop offset="1" stop-color="#ffdec8"/>
+  </linearGradient>
+  <radialGradient id="light">
+    <stop stop-color="#fff7d8"/><stop offset=".46" stop-color="#ffe1cf"/><stop offset="1" stop-color="#ffdae0" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="veil">
+    <stop stop-color="#f0eeff" stop-opacity=".15"/><stop offset=".21" stop-color="#f2f0ff" stop-opacity=".94"/><stop offset=".46" stop-color="#f3efff" stop-opacity=".94"/><stop offset=".69" stop-color="#f6eeff" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="fade" x2="0" y2="1">
+    <stop offset=".64" stop-color="#f7f8fc" stop-opacity="0"/><stop offset="1" stop-color="#f7f8fc"/>
+  </linearGradient>
+  <linearGradient id="silk" x2="1" y2=".5">
+    <stop stop-color="#ab82ee"/><stop offset=".6" stop-color="#8760d9"/><stop offset="1" stop-color="#6849b9"/>
+  </linearGradient>
+  <g id="balloon">
+    <path d="M-8 69l4 15m12-15L4 84" stroke="#65469f" fill="none" stroke-width="1.4"/>
+    <path d="M-6 81h12l-2 8h-8z" fill="#7a508f"/>
+    <path d="M0 0C-23 0-36 15-36 34c0 15 16 28 27 39H9c11-11 27-24 27-39C36 15 23 0 0 0" fill="url(#silk)"/>
+    <path d="M0 0c-17 0-24 16-24 34 0 14 11 27 18 39h4c-3-14-7-25-7-39C-9 17-6 3 0 0" fill="#ffddd5"/>
+    <path d="M0 0c17 0 24 16 24 34 0 14-11 27-18 39H2c3-14 7-25 7-39C9 17 6 3 0 0" fill="#f3bfd8"/>
+    <path d="M-10 71h20l-2 5H-8z" fill="#5945a1"/>
+  </g>
+  <g id="pine">
+    <path d="M0 0l-6 21 3-2-8 17 5-2-10 18 6-2-10 19 17-3v13h6V66l17 3-10-19 6 2-10-18 5 2-8-17 3 2z"/>
+  </g>
+  <g id="grove">
+    <use xlink:href="#pine" transform="translate(0 42) scale(.55)"/>
+    <use xlink:href="#pine" transform="translate(14 22) scale(.85)"/>
+    <use xlink:href="#pine" transform="translate(27 35) scale(.7)"/>
+    <use xlink:href="#pine" transform="translate(42 5) scale(1.1)"/>
+    <use xlink:href="#pine" transform="translate(56 37) scale(.65)"/>
+    <use xlink:href="#pine" transform="translate(70 18) scale(.9)"/>
+  </g>
+  <path id="birds" d="M0 0q6-2 10 3 3-6 10-7M30-10q5-1 7 3 3-5 7-5M23 10q5-2 8 2 2-5 7-5" fill="none" stroke="#8e76b8" stroke-width="1.7" stroke-linecap="round"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h1500v300H0z"/>
+<ellipse cx="1200" cy="126" rx="386" ry="213" fill="url(#light)"/>
+<circle cx="1200" cy="131" r="54" fill="#fff8e8"/>
+<g fill="white" opacity=".63">
+  <path d="M794 85q12-10 29-8 19-27 46-17 19-32 51-17 10 3 17 18 18-3 29 10 33 0 46 14z"/>
+  <path d="M1274 77q18-9 34-9 10-14 30-12 5-16 26-22 28-6 40 17 25-4 36 9 34 1 56 17z"/>
+  <path d="M0 64q22-17 52-15 26-34 67-18 17-21 49-10 20 5 29 24 26-3 44 19z"/>
+</g>
+<path fill="#d8c1ec" d="M0 123l122-44 152 85 512-5 76-25 45-6 71-26 45 17 54 7 65 22 40-6 108-35 34 5 78-29 98 19v198H0z"/>
+<path fill="#bfafe9" d="M0 90l76 32 48 9 103 47 448 16 147-47 41-15 90 16 83 17 112 11 87-30 49-4 51-21 103-4 62-25v208H0z"/>
+<path fill="#a396df" d="M0 128q90-1 217 60l431 41 134-41 118-25 184 28 149-16 114-31 69 1 84-22v177H0z"/>
+<path fill="#9185d7" d="M0 144q89 3 217 64l393 92h890V132q-79 8-161 45l-84 5-131 35-286 39z"/>
+<g fill="#9185d7">
+  <use xlink:href="#grove" transform="translate(1304 145) scale(.47)"/>
+  <use xlink:href="#grove" transform="translate(1350 121) scale(.6)"/>
+  <use xlink:href="#grove" transform="translate(1399 105) scale(.6)"/>
+  <use xlink:href="#grove" transform="translate(1446 84) scale(.72)"/>
+</g>
+<path fill="#7167ba" d="M0 164q129 12 293 92l873 32q99-71 209-81t125-39v132H0z"/>
+<g fill="#7167ba">
+  <use xlink:href="#grove" transform="translate(1280 185) scale(.62)"/>
+  <use xlink:href="#grove" transform="translate(1330 148) scale(.87)"/>
+  <use xlink:href="#grove" transform="translate(1406 129) scale(.98)"/>
+  <use xlink:href="#grove" transform="translate(1476 90) scale(1.26)"/>
+  <use xlink:href="#grove" transform="translate(0 87) scale(1.23)"/>
+  <use xlink:href="#grove" transform="translate(91 136) scale(.9)"/>
+  <use xlink:href="#grove" transform="translate(154 175) scale(.66)"/>
+</g>
+<path fill="url(#veil)" d="M0 0h1500v300H0z"/>
+<use xlink:href="#balloon" transform="translate(1082 25) scale(1.14)"/>
+<use xlink:href="#balloon" transform="translate(1283 53) scale(.51)" opacity=".74"/>
+<use xlink:href="#birds" transform="translate(977 108) scale(.86)"/>
+<use xlink:href="#birds" transform="translate(1141 51) scale(.63)"/>
+<path fill="url(#fade)" d="M0 0h1500v300H0z"/>
+</svg>

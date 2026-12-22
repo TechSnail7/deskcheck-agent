@@ -1,0 +1,137 @@
+"""Loopback-only browser interface. Run with python -m deskcheck.web."""
+
+import argparse
+import http.client
+import json
+import secrets
+import sqlite3
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import planner, workspace
+from .github import GitHub
+from .review import Reviews, direct_action
+
+STATIC = Path(__file__).with_name("static")
+FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+         "/style.css": ("style.css", "text/css"), "/hills.svg": ("hills.svg", "image/svg+xml")}
+
+
+class Server(ThreadingHTTPServer):
+    def __init__(self, port, db, model="local", model_port=8080, github=None):
+        super().__init__(("127.0.0.1", port), Handler)
+        self.host = f"127.0.0.1:{self.server_port}"
+        self.csrf = secrets.token_urlsafe(32)
+        self.db = db
+        self.model = model
+        self.model_port = model_port
+        self.reviews = Reviews(github)
+
+    def online(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.model_port, timeout=1)
+        try:
+            conn.request("GET", "/health")
+            return conn.getresponse().status == 200
+        except (OSError, http.client.HTTPException):
+            return False
+        finally:
+            conn.close()
+
+    def route(self, path, body):
+        if not isinstance(body, dict):
+            raise ValueError("Expected a JSON object.")
+        if path == "/api/plan" and set(body) == {"request"}:
+            actions = planner.propose(body["request"], self.model, self.model_port)
+        elif path == "/api/action" and set(body) == {"action"}:
+            actions = direct_action(body["action"])
+        else:
+            actions = None
+        with closing(workspace.connect(self.db)) as db:
+            if actions is not None:
+                return self.reviews.start(db, actions)
+            if path == "/api/decision" and set(body) == {"ticket", "approve"}:
+                return self.reviews.decide(db, **body)
+            if path == "/api/board" and not body:
+                github = self.reviews.github
+                return {
+                    "tasks": workspace.execute_local(db, planner.Action("list_tasks")),
+                    "notes": workspace.execute_local(db, planner.Action("search_notes", "")),
+                    "online": self.online(), "model": self.model,
+                    "repo": github.repo if github else None,
+                }
+        raise ValueError("Unknown request or unexpected fields.")
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 10
+
+    def log_message(self, *args):
+        pass  # Keep requests out of logs.
+
+    def respond(self, status, data, mime="application/json"):
+        if not isinstance(data, bytes):
+            data = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+                         "form-action 'none'; object-src 'none'; img-src 'self' data:")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.headers.get("Host") != self.server.host or self.path not in FILES:
+            return self.respond(404, {})
+        filename, mime = FILES[self.path]
+        data = (STATIC / filename).read_bytes()
+        if self.path == "/":
+            data = data.replace(b"__CSRF__", self.server.csrf.encode())
+        self.respond(200, data, mime)
+
+    def do_POST(self):
+        if (self.headers.get("Host") != self.server.host
+                or self.headers.get("Origin") != "http://" + self.server.host
+                or self.headers.get("Content-Type") != "application/json"
+                or self.headers.get("X-Deskcheck") != self.server.csrf):
+            return self.respond(403, {"error": "Request blocked. Reload the page."})
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 16384 or self.headers.get("Transfer-Encoding"):
+                raise ValueError("Invalid request size.")
+            body = json.loads(self.rfile.read(size), object_pairs_hook=planner.unique_keys)
+            result = self.server.route(self.path, body)
+        except (OSError, http.client.HTTPException):
+            return self.respond(503, {"error": "Local model unavailable. Try a shortcut or start llama-server."})
+        except sqlite3.Error:
+            return self.respond(500, {"error": "Workspace unavailable. Check your database."})
+        except (ValueError, KeyError, TypeError, IndexError, RecursionError) as exc:
+            message = str(exc) if type(exc) is ValueError else "Invalid request or model response."
+            return self.respond(400, {"error": message})
+        self.respond(200, result)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="python -m deskcheck.web")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--model-port", type=int, default=8080)
+    parser.add_argument("--model", default="local")
+    parser.add_argument("--db", type=Path, default=Path.home() / ".deskcheck.sqlite3")
+    parser.add_argument("--github", action="store_true", help="Enable reviewed publication from a task")
+    args = parser.parse_args()
+    github = GitHub.configured() if args.github else None
+    with Server(args.port, args.db, args.model, args.model_port, github) as server:
+        print(f"Deskcheck is running at http://{server.host}/", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,6 @@
 # Deskcheck
 
-A small Python workspace agent that turns plain English into a reviewed plan. Manage tasks, keep searchable notes and publish a selected task as a GitHub issue. A local LLM proposes the plan. Python checks the entire plan, previews each write and waits for a person at the terminal.
+A local workspace agent with a browser dashboard and a command-line interface. Manage tasks, keep searchable notes and publish a selected task as a GitHub issue. A local LLM proposes a plan. Python checks the entire plan and asks for approval before every change.
 
 **Python 3.10+ · Standard library only · SQLite · Local inference with llama.cpp**
 
@@ -9,10 +9,18 @@ A small Python workspace agent that turns plain English into a reviewed plan. Ma
 ```sh
 git clone https://github.com/TechSnail7/deskcheck-agent.git
 cd deskcheck-agent
-python -m deskcheck --demo
+python -m deskcheck.web
 ```
 
-The demo uses a fixed plan and a temporary in-memory database. It runs five real operations without credentials or a model. Type each displayed code to accept a change. Press Enter to stop. The database disappears when the demo exits.
+Open [Deskcheck](http://127.0.0.1:8765/) on the same computer. Choose **Add task**, enter a title, select **Review** and check the preview. Choose **Approve** to save or **Decline** to stop. All four shortcuts work offline. Stop the server with Ctrl+C.
+
+- **Agent** accepts natural-language requests once the model below is running. Press Enter to send. Each write gets a separate preview, including any remaining steps. Declining or pressing Escape cancels the rest.
+- **Tasks** lets you filter recent tasks, approve completion and optionally publish issues. **Notes** lets you save and search notes. Both views show up to 50 recent entries.
+- **Activity** records the latest 50 actions in this tab until reload. Tasks and notes persist in SQLite. Use **Refresh** to see changes made elsewhere.
+
+The server binds only to 127.0.0.1. Keep it on a trusted single-user machine. Reviews expire after five minutes. Use `--db ./project.sqlite3` to choose a board, `--port` for the web port or `--model-port` for the model. The CLI and browser share the same default database.
+
+For a terminal-only offline demo, run `python -m deskcheck --demo`. The fixed plan runs five operations in a temporary database. Type the displayed code to accept each change or press Enter to stop.
 
 ## Use natural language
 
@@ -22,7 +30,7 @@ Install [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) and start `l
 llama-server -hf Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M --alias local --host 127.0.0.1 --port 8080 -c 4096 --no-webui
 ```
 
-From the repository root, try these in order. Use the actual ID returned by the first command if your database already has tasks.
+Refresh the browser and try “Add a task to review the release and then list tasks”. You can also run these commands from the repository root. Use the actual task ID returned by the first command.
 
 ```sh
 python -m deskcheck "Add a task to check the onboarding links"
@@ -42,13 +50,15 @@ The default database is `~/.deskcheck.sqlite3`. Pass `--db ./project.sqlite3` on
 | `complete_task` | Mark a task done after showing its ID and title | Per write |
 | `save_note` | Save a single line of up to 1,000 characters | Per write |
 | `search_notes` | Find up to 50 recent substring matches, ignoring ASCII case | Local read |
-| `publish_task` | Create one issue from an existing task title | Explicit flag and terminal confirmation |
+| `publish_task` | Create one issue from an existing task title | Explicit opt-in and approval |
 
 ## Publish one task to GitHub
 
 Publishing is disabled by default. Create a fine-grained token for **one repository** with [Issues write permission](https://docs.github.com/en/rest/issues/issues#create-an-issue). Enable issues in that repository. Set `DESKCHECK_REPO` to `owner/repo` and load `DESKCHECK_TOKEN` into your shell from a secret manager or a hidden prompt. Keep tokens out of requests, source files and shell history.
 
-For example, in PowerShell 7, substitute your repository and task ID.
+**Browser** — With those variables set, start `python -m deskcheck.web --github`. Click **Publish** beside a task, verify the repository and title, then choose **Approve & publish**. Natural-language prompts cannot enable publishing. The token stays on the server.
+
+**CLI** — In PowerShell 7, substitute your repository and task ID.
 
 ```powershell
 $env:DESKCHECK_REPO = "owner/repo"
@@ -78,9 +88,9 @@ Only the title becomes issue content. Confirm the repository, wording and any me
 ## How it works
 
 1. [Planner](deskcheck/planner.py) sends the request and allowed tool schema to a loopback model. It validates all actions before opening the workspace.
-2. [Agent](deskcheck/agent.py) displays the plan and gates each write. A rejected action stops the remaining steps. Earlier approved changes remain saved.
+2. [Agent](deskcheck/agent.py) prepares the preview and executes approved actions. The [web server](deskcheck/web.py) stores [single-use reviews](deskcheck/review.py) in memory. A rejected action stops the remaining steps. Earlier approved changes remain saved.
 3. [Workspace](deskcheck/workspace.py) executes parameterized SQL. [GitHub](deskcheck/github.py) accepts a fixed destination and sends one reviewed issue title.
-4. Results go directly to the terminal. Saved text cannot feed instructions back to the model. For a follow-up, use a new request with the ID you saw.
+4. Results go directly to the browser or terminal. Saved text cannot feed instructions back to the model. For a follow-up, use a new request with the ID you saw.
 
 Read the [threat model](THREAT_MODEL.md) for prompt injection, credential handling, failure recovery and remaining risks.
 
