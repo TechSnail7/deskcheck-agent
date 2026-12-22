@@ -745,3 +745,29 @@ input[type="checkbox"] {
     text-align: left;
   }
 }
+#issueForm label {
+  display: block;
+  margin: 20px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#issueForm input, #issueForm textarea {
+  width: 100%;
+  font-size: 15px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+#issueForm input:focus, #issueForm textarea:focus {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px #eeeaff;
+  outline: none;
+}
+#destination {
+  color: var(--purple);
+  overflow-wrap: anywhere;
+}
+#newIssue {
+  grid-column: 1 / -1;
+  color: var(--ink);
+}

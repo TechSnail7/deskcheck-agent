@@ -2,6 +2,7 @@
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const paths = {
+  issue: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   spark: "M10 3Q10 12 1 13Q10 14 10 23Q11 14 20 13Q11 12 10 3Z M19 1V7M16 4H22",
   task: "M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10M8 11l4 4L22 4",
   note: "M5 3h14a2 2 0 0 1 2 2v10l-6 6H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM15 21v-6h6M8 8h8M8 12h4",
@@ -26,6 +27,7 @@ const labels = {
   list_tasks: "List tasks",
   search_notes: "Find notes",
   publish_task: "Create GitHub issue",
+  create_issue: "Create GitHub issue",
 };
 const modes = {
   add_task: ["title", 160, "What needs to be done?"],
@@ -102,6 +104,7 @@ async function api(endpoint, data = {}) {
 }
 async function refresh() {
   board = await api("board");
+  $("#newIssue").hidden = !board.repo;
   $("#status").classList.toggle("online", board.online);
   $("#status span").textContent = board.online ? "Model online" : "Model offline";
   render();
@@ -281,12 +284,15 @@ function fields(pairs) {
 function openReview(item) {
   review = item;
   const f = item.fields,
-    external = item.tool === "publish_task";
+    external = item.tool === "publish_task" || item.tool === "create_issue";
   $("#reviewHeading").textContent = labels[item.tool];
   const pairs = [];
-  if (external)
-    pairs.push(["Repository", f.repository], ["Task ID", f.task], ["Issue title", f.payload.title]);
-  else {
+  if (external) {
+    pairs.push(["Repository", f.repository]);
+    if (f.task) pairs.push(["Task ID", f.task]);
+    pairs.push(["Issue title", f.payload.title]);
+    if (f.payload.body) pairs.push(["Description", f.payload.body]);
+  } else {
     if (f.id) pairs.push(["Task ID", f.id]);
     pairs.push([f.text ? "Note" : "Task title", f.text || f.title]);
   }
@@ -297,7 +303,7 @@ function openReview(item) {
       "p",
       external ? "error" : "",
       external
-        ? "This will post to GitHub and may notify others."
+        ? "This will post to GitHub. The issue may be public and notify others."
         : "This change will be saved to your local workspace.",
     ),
   );
@@ -356,14 +362,21 @@ function showResult({ tool, data, fields: f }) {
       ),
     );
     data.forEach((item) => group.append(row(tasks ? "tasks" : "notes", item, false)));
+  } else if (data.issue) {
+    const link = el("a", "link", "View issue on GitHub");
+    link.href = data.issue;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.append(icon("arrow"));
+    group.append(el("p", "caption", "Issue created · " + f.payload.title), link);
+    if (tool === "create_issue") $("#issueForm").reset();
   } else {
     const messages = {
       add_task: "Task added",
       save_note: "Note saved",
       complete_task: "Task completed",
-      publish_task: "Issue created",
     };
-    group.append(el("p", "caption", messages[tool] + " · " + (f.title || f.text || data.issue)));
+    group.append(el("p", "caption", messages[tool] + " · " + (f.title || f.text)));
   }
   receipts.push(group);
 }
@@ -440,6 +453,20 @@ $$("[data-mode]").forEach(
   (b) => (b.onclick = () => setMode(mode === b.dataset.mode ? "" : b.dataset.mode)),
 );
 $("#list").onclick = () => submit("action", { action: { tool: "list_tasks" } });
+$("#newIssue").onclick = () => {
+  if (busy || !board.repo) return;
+  $("#destination").textContent = board.repo;
+  $("#draft").showModal();
+};
+$("#cancelDraft").onclick = $("#draft .iconBtn").onclick = () => $("#draft").close();
+$("#issueForm").onsubmit = (event) => {
+  event.preventDefault();
+  const title = $("#issueTitle").value.trim();
+  if (!title || busy) return $("#issueTitle").focus();
+  const body = $("#issueBody").value;
+  $("#draft").close();
+  submit("action", { action: { tool: "create_issue", title, body } });
+};
 $(".refresh").onclick = () =>
   refresh()
     .then(() => toast("Workspace refreshed"))

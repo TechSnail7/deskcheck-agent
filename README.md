@@ -51,12 +51,19 @@ The default database is `~/.deskcheck.sqlite3`. Pass `--db ./project.sqlite3` on
 | `save_note` | Save a single line of up to 1,000 characters | Per write |
 | `search_notes` | Find up to 50 recent substring matches, ignoring ASCII case | Local read |
 | `publish_task` | Create one issue from an existing task title | Explicit opt-in and approval |
+| `create_issue` | Draft a title and optional description directly in the browser | Explicit opt-in and approval |
 
-## Publish one task to GitHub
+## Create GitHub issues
 
-Publishing is disabled by default. Create a fine-grained token for **one repository** with [Issues write permission](https://docs.github.com/en/rest/issues/issues#create-an-issue). Enable issues in that repository. Set `DESKCHECK_REPO` to `owner/repo` and load `DESKCHECK_TOKEN` into your shell from a secret manager or a hidden prompt. Keep tokens out of requests, source files and shell history.
+Publishing is disabled by default. Enable issues in the target repository and use one of these sign-in options.
 
-**Browser** — With those variables set, start `python -m deskcheck.web --github`. Click **Publish** beside a task, verify the repository and title, then choose **Approve & publish**. Natural-language prompts cannot enable publishing. The token stays on the server.
+**GitHub CLI** — If you already use `gh`, check your active account with `gh auth status`. Replace `owner/repo` with your destination and run `python -m deskcheck.web --github-cli owner/repo`. This uses your existing GitHub CLI session, which may have wider permissions than Deskcheck needs.
+
+**Dedicated token** — For least privilege, create a fine-grained token for **one repository** with [Issues write permission](https://docs.github.com/en/rest/issues/issues#create-an-issue). Set `DESKCHECK_REPO` to `owner/repo` and load `DESKCHECK_TOKEN` from a secret manager or hidden prompt. Run `python -m deskcheck.web --github`. Keep tokens out of requests, source files and shell history.
+
+**Browser** — Open the Agent tab, choose **New GitHub issue**, type a title and optional description, then choose **Review issue**. Check the repository and all text before clicking **Approve & publish**. A successful submission returns an issue link. Declining leaves your draft available until you reload or publish. The form works without a model and creates no local task. You can also click **Publish** beside an existing task to post just its title. Natural-language requests cannot enable either operation.
+
+Each review can be used once. If the connection drops or a result is unconfirmed, check the repository before creating a new draft to avoid duplicates.
 
 **CLI** — In PowerShell 7, substitute your repository and task ID.
 
@@ -89,7 +96,7 @@ Only the title becomes issue content. Confirm the repository, wording and any me
 
 1. [Planner](deskcheck/planner.py) sends the request and allowed tool schema to a loopback model. It validates all actions before opening the workspace.
 2. [Agent](deskcheck/agent.py) prepares the preview and executes approved actions. The [web server](deskcheck/web.py) stores [single-use reviews](deskcheck/review.py) in memory. A rejected action stops the remaining steps. Earlier approved changes remain saved.
-3. [Workspace](deskcheck/workspace.py) executes parameterized SQL. [GitHub](deskcheck/github.py) accepts a fixed destination and sends one reviewed issue title.
+3. [Workspace](deskcheck/workspace.py) executes parameterized SQL. [GitHub](deskcheck/github.py) sends reviewed issue content to the configured destination.
 4. Results go directly to the browser or terminal. Saved text cannot feed instructions back to the model. For a follow-up, use a new request with the ID you saw.
 
 Read the [threat model](THREAT_MODEL.md) for prompt injection, credential handling, failure recovery and remaining risks.

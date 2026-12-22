@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import planner, workspace
-from .github import GitHub
+from .github import GitHub, GitHubCLI
 from .review import Reviews, direct_action
 
 STATIC = Path(__file__).with_name("static")
@@ -102,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(403, {"error": "Request blocked. Reload the page."})
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 16384 or self.headers.get("Transfer-Encoding"):
+            if not 0 < size <= 32768 or self.headers.get("Transfer-Encoding"):
                 raise ValueError("Invalid request size.")
             body = json.loads(self.rfile.read(size), object_pairs_hook=planner.unique_keys)
             result = self.server.route(self.path, body)
@@ -122,9 +122,13 @@ def main():
     parser.add_argument("--model-port", type=int, default=8080)
     parser.add_argument("--model", default="local")
     parser.add_argument("--db", type=Path, default=Path.home() / ".deskcheck.sqlite3")
-    parser.add_argument("--github", action="store_true", help="Enable reviewed publication from a task")
+    auth = parser.add_mutually_exclusive_group()
+    auth.add_argument("--github", action="store_true", help="Use DESKCHECK_REPO and DESKCHECK_TOKEN")
+    auth.add_argument("--github-cli", metavar="OWNER/REPO", help="Use the signed-in GitHub CLI")
     args = parser.parse_args()
     github = GitHub.configured() if args.github else None
+    if args.github_cli:
+        github = GitHubCLI(args.github_cli)
     with Server(args.port, args.db, args.model, args.model_port, github) as server:
         print(f"Deskcheck is running at http://{server.host}/", flush=True)
         try:

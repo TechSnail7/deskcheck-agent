@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from deskcheck.planner import Action
+from deskcheck.github import GitHubCLI
+from deskcheck.planner import Action, parse_plan
 from deskcheck.web import Server
 
 
@@ -86,6 +87,58 @@ class BrowserTests(unittest.TestCase):
         self.decide(item)
         github.post_issue.assert_called_once_with("Ship feature")
         self.assertEqual(self.board()["tasks"][0]["issue"], 7)
+
+    @patch("deskcheck.github.shutil.which", return_value="/trusted/gh")
+    @patch("deskcheck.github.subprocess.run")
+    def test_direct_issue_requires_one_approval_and_uses_stdin(self, run, which):
+        self.server.reviews.github = GitHubCLI("org/project")
+        run.return_value.stdout = b"42\n"
+        payload = {"title": "Fix upload", "body": "Steps\n1. Open a file\n2. Select Upload"}
+        review = self.propose(tool="create_issue", **payload)
+        self.assertEqual(review["fields"], {"repository": "org/project", "payload": payload})
+        self.decide(review, False)
+        with self.assertRaises(ValueError):
+            self.decide(review)
+        review = self.propose(tool="create_issue", **payload)
+        with self.assertRaises(ValueError):
+            self.decide(review, body="Replacement")
+        run.assert_not_called()
+        result = self.decide(review)
+        with self.assertRaises(ValueError):
+            self.decide(review)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0], [
+            "/trusted/gh", "api", "--hostname", "github.com", "--method", "POST",
+            "repos/org/project/issues", "--input", "-", "--jq", ".number",
+        ])
+        self.assertEqual(json.loads(run.call_args.kwargs["input"]), payload)
+        self.assertEqual(result["results"][0]["data"]["issue"],
+                         "https://github.com/org/project/issues/42")
+        self.assertEqual(self.board()["tasks"], [])
+
+    def test_issue_cannot_be_enabled_by_model_or_redirected(self):
+        draft = {"tool": "create_issue", "title": "Example", "body": ""}
+        with self.assertRaises(ValueError):
+            self.propose(**draft)
+        with self.assertRaises(ValueError):
+            parse_plan(json.dumps({"actions": [draft]}))
+        self.server.reviews.github = Mock(repo="org/project")
+        for change in [{"repo": "other/project"}, {"title": " "}, {"body": "x" * 4001},
+                       {"body": "hidden\u202e"}, {"approved": True}]:
+            with self.assertRaises(ValueError):
+                self.propose(**(draft | change))
+        self.server.reviews.github.post_issue.assert_not_called()
+
+    def test_unknown_result_never_retries_or_exposes_error_details(self):
+        github = Mock(repo="org/project")
+        github.post_issue.side_effect = TimeoutError("private error")
+        self.server.reviews.github = github
+        item = self.propose(tool="create_issue", title="Example", body="")
+        with self.assertRaisesRegex(ValueError, "^Issue creation unconfirmed. Check GitHub before trying again.$"):
+            self.decide(item)
+        with self.assertRaises(ValueError):
+            self.decide(item)
+        github.post_issue.assert_called_once()
 
     def test_origin_host_and_csrf_guards(self):
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)

@@ -4,8 +4,20 @@ import json
 import secrets
 import threading
 import time
+from dataclasses import dataclass
 
 from . import agent, planner, workspace
+
+
+@dataclass(frozen=True)
+class IssueDraft:
+    """Only the explicit browser form can propose this action."""
+    title: str
+    body: str
+    tool = "create_issue"
+
+    def fields(self):
+        return {"title": self.title, "body": self.body}
 
 
 class Reviews:
@@ -63,5 +75,14 @@ def direct_action(fields):
     """Buttons select one specific action. Model prompts cannot enable publication."""
     if not isinstance(fields, dict):
         raise ValueError("Invalid action.")
+    if fields.get("tool") == "create_issue":
+        if set(fields) != {"tool", "title", "body"}:
+            raise ValueError("Expected only an issue title and description.")
+        planner.check_text(fields["title"], 160)
+        body = fields["body"]
+        if (not isinstance(body, str) or len(body) > 4000
+                or any(c != "\n" and not c.isprintable() for c in body)):
+            raise ValueError("Use up to 4,000 printable characters and line breaks.")
+        return (IssueDraft(fields["title"], body),)
     target = fields.get("id") if fields.get("tool") == "publish_task" else None
     return planner.parse_plan(json.dumps({"actions": [fields]}), target)

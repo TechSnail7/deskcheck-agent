@@ -72,6 +72,7 @@
             <button data-mode="save_note" data-icon="pen">Save note</button>
             <button data-mode="search_notes" data-icon="search">Find notes</button>
             <button id="list" data-icon="list">List tasks</button>
+            <button id="newIssue" data-icon="issue" hidden>New GitHub issue</button>
           </div>
           <div id="response" hidden aria-live="polite"></div>
         </div>
@@ -84,6 +85,24 @@
         <div id="panels"></div>
       </section>
     </main>
+    <dialog id="draft" aria-labelledby="draftHeading">
+      <form id="issueForm">
+        <div class="row">
+          <h2 id="draftHeading">New GitHub issue</h2>
+          <button type="button" class="iconBtn" data-icon="close" aria-label="Close issue draft"></button>
+        </div>
+        <p id="destination"></p>
+        <label for="issueTitle">Issue title</label>
+        <input id="issueTitle" required maxlength="160" placeholder="What needs attention?" autofocus />
+        <label for="issueBody">Description (optional)</label>
+        <textarea id="issueBody" rows="5" maxlength="4000" placeholder="Add details or steps to reproduce…"></textarea>
+        <p>Nothing is sent to GitHub until you approve the preview.</p>
+        <div class="actions">
+          <button type="button" id="cancelDraft">Cancel</button>
+          <button type="submit" class="primary">Review issue</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="review" aria-labelledby="reviewHeading">
       <div class="reviewLabel" data-icon="shield">Approval required</div>
       <h2 id="reviewHeading">Review action</h2>

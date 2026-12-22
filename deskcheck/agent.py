@@ -29,6 +29,10 @@ READS = {"list_tasks", "search_notes"}
 
 def preview(db, action, github):
     fields = action.fields()
+    if action.tool == "create_issue":
+        if github is None:
+            raise ValueError("GitHub publishing is disabled.")
+        return {"repository": github.repo, "payload": fields}
     if action.tool in {"complete_task", "publish_task"}:
         row = workspace.task(db, action.value)
         check_text(row["title"], 160)
@@ -46,6 +50,12 @@ def preview(db, action, github):
 
 
 def execute(db, action, fields, github):
+    if action.tool == "create_issue":
+        try:
+            number = github.post_issue(**fields["payload"])
+        except Exception:
+            raise ValueError("Issue creation unconfirmed. Check GitHub before trying again.") from None
+        return {"issue": f"https://github.com/{github.repo}/issues/{number}"}
     if action.tool == "publish_task":
         return workspace.publish(db, github, action.value, fields["payload"]["title"])
     return workspace.execute_local(db, action, fields.get("title"))
