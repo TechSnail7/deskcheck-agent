@@ -12,7 +12,7 @@ cd deskcheck-agent
 python -m deskcheck.web
 ```
 
-Open [Deskcheck](http://127.0.0.1:8765/) on the same computer. Choose **Add task**, enter a title, select **Review** and check the preview. Choose **Approve** to save or **Decline** to stop. All four shortcuts work offline. Stop the server with Ctrl+C.
+Open [Deskcheck](http://127.0.0.1:8765/) on the same computer. Choose **Add task**, enter a title, select **Review** and check the preview. Choose **Approve** to save or **Decline** to stop. Local task and note shortcuts work offline. Stop the server with Ctrl+C.
 
 - **Agent** accepts natural-language requests once the model below is running. Press Enter to send. Each write gets a separate preview, including any remaining steps. Declining or pressing Escape cancels the rest.
 - **Tasks** lets you filter recent tasks, approve completion and optionally publish issues. **Notes** lets you save and search notes. Both views show up to 50 recent entries.
@@ -49,11 +49,13 @@ The default database is `~/.deskcheck.sqlite3`. Pass `--db ./project.sqlite3` on
 | `list_tasks` | Show the newest 50 tasks, including completion and issue state | Local read |
 | `complete_task` | Mark a task done after showing its ID and title | Per write |
 | `save_note` | Save a single line of up to 1,000 characters | Per write |
+| `list_notes` | Show up to 50 recent notes | Local read |
 | `search_notes` | Find up to 50 recent substring matches, ignoring ASCII case | Local read |
+| `list_repos` | Browse repositories the signed-in account can access in the browser | Approve & list |
 | `publish_task` | Create one issue from an existing task title | Explicit opt-in and approval |
 | `create_issue` | Draft a title and optional description directly in the browser | Explicit opt-in and approval |
 
-## Create GitHub issues
+## Browse GitHub repositories and create issues
 
 Publishing is disabled by default. Enable issues in the target repository and use one of these sign-in options.
 
@@ -61,7 +63,9 @@ Publishing is disabled by default. Enable issues in the target repository and us
 
 **Dedicated token** — For least privilege, create a fine-grained token for **one repository** with [Issues write permission](https://docs.github.com/en/rest/issues/issues#create-an-issue). Set `DESKCHECK_REPO` to `owner/repo` and load `DESKCHECK_TOKEN` from a secret manager or hidden prompt. Run `python -m deskcheck.web --github`. Keep tokens out of requests, source files and shell history.
 
-**Browser** — Open the Agent tab, choose **New GitHub issue**, type a title and optional description, then choose **Review issue**. Check the repository and all text before clicking **Approve & publish**. A successful submission returns an issue link. Declining leaves your draft available until you reload or publish. The form works without a model and creates no local task. You can also click **Publish** beside an existing task to post just its title. Natural-language requests cannot enable either operation.
+**Read repositories** — Choose **List repos** or type “list all the repo from my github” in the Agent tab. Choose **Approve & list** to retrieve a searchable list with links and visibility labels. This uses [GitHub's authenticated repository list](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user), including accessible organization and collaborator repositories. A restricted token only lists repositories it can access. The lookup creates no tasks or issues. A repository-list command entered via Add task also opens this read-only review.
+
+**Create issues** — Open the Agent tab, choose **New GitHub issue**, type a title and optional description, then choose **Review issue**. Check the repository and all text before clicking **Approve & publish**. A successful submission returns an issue link. Declining leaves your draft available until you reload or publish. The form works without a model and creates no local task. You can also click **Create issue** beside an existing task to post just its title. Natural-language requests cannot enable either publishing operation.
 
 Each review can be used once. If the connection drops or a result is unconfirmed, check the repository before creating a new draft to avoid duplicates.
 
@@ -94,7 +98,7 @@ Only the title becomes issue content. Confirm the repository, wording and any me
 
 ## How it works
 
-1. [Planner](deskcheck/planner.py) sends the request and allowed tool schema to a loopback model. It validates all actions before opening the workspace.
+1. [Browser commands](deskcheck/commands.py) route common single-step requests directly. The [planner](deskcheck/planner.py) handles more flexible or multi-step requests using a loopback model. Actions are validated before execution. A task is a saved reminder. Deskcheck does not execute arbitrary code, build applications or push code to GitHub.
 2. [Agent](deskcheck/agent.py) prepares the preview and executes approved actions. The [web server](deskcheck/web.py) stores [single-use reviews](deskcheck/review.py) in memory. A rejected action stops the remaining steps. Earlier approved changes remain saved.
 3. [Workspace](deskcheck/workspace.py) executes parameterized SQL. [GitHub](deskcheck/github.py) sends reviewed issue content to the configured destination.
 4. Results go directly to the browser or terminal. Saved text cannot feed instructions back to the model. For a follow-up, use a new request with the ID you saw.

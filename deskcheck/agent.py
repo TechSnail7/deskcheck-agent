@@ -5,6 +5,7 @@ import secrets
 import sys
 
 from . import workspace
+from .github import list_repositories
 from .planner import check_text
 
 
@@ -24,10 +25,14 @@ def approve(operation, preview):
         return False
 
 
-READS = {"list_tasks", "search_notes"}
+READS = {"list_tasks", "list_notes", "search_notes"}
 
 
 def preview(db, action, github):
+    if action.tool == "list_repos":
+        if github is None:
+            raise ValueError("Connect GitHub to list repositories.")
+        return {"scope": "Repositories accessible to the signed-in GitHub account"}
     fields = action.fields()
     if action.tool == "create_issue":
         if github is None:
@@ -50,6 +55,11 @@ def preview(db, action, github):
 
 
 def execute(db, action, fields, github):
+    if action.tool == "list_repos":
+        try:
+            return list_repositories(github)
+        except Exception:
+            raise ValueError("Could not load repositories. Check GitHub sign-in and network access.") from None
     if action.tool == "create_issue":
         try:
             number = github.post_issue(**fields["payload"])

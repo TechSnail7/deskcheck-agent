@@ -2,6 +2,7 @@
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const paths = {
+  repo: "M5 3h14v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 19a2 2 0 0 1 2-2h14M8 3v8l3-2 3 2V3",
   issue: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   spark: "M10 3Q10 12 1 13Q10 14 10 23Q11 14 20 13Q11 12 10 3Z M19 1V7M16 4H22",
   task: "M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10M8 11l4 4L22 4",
@@ -25,6 +26,8 @@ const labels = {
   save_note: "Save note",
   complete_task: "Complete task",
   list_tasks: "List tasks",
+  list_notes: "List notes",
+  list_repos: "List GitHub repositories",
   search_notes: "Find notes",
   publish_task: "Create GitHub issue",
   create_issue: "Create GitHub issue",
@@ -105,13 +108,18 @@ async function api(endpoint, data = {}) {
 async function refresh() {
   board = await api("board");
   $("#newIssue").hidden = !board.repo;
+  $("#repos").hidden = !board.repo;
+  if (!mode) input.placeholder = promptHint();
   $("#status").classList.toggle("online", board.online);
   $("#status span").textContent = board.online ? "Model online" : "Model offline";
   render();
 }
+function promptHint() {
+  return board.repo ? 'Try “List my GitHub repos” or “Show my notes”…' : 'Try “List tasks” or “Show my notes”…';
+}
 function setMode(next) {
   mode = next;
-  const [key, limit, hint] = modes[next] || ["", 2000, "Ask Deskcheck to do something…"];
+  const [key, limit, hint] = modes[next] || ["", 2000, promptHint()];
   $("#mode").hidden = !next;
   if (next)
     $("#mode").replaceChildren(
@@ -146,7 +154,7 @@ function row(kind, item, controls = true) {
       );
     else if (board.repo && controls)
       node.append(
-        button("Publish", "publish", () =>
+        button("Create issue", "publish", () =>
           submit("action", { action: { tool: "publish_task", id: item.id } }),
         ),
       );
@@ -287,7 +295,10 @@ function openReview(item) {
     external = item.tool === "publish_task" || item.tool === "create_issue";
   $("#reviewHeading").textContent = labels[item.tool];
   const pairs = [];
-  if (external) {
+  const listing = item.tool === "list_repos";
+  if (listing) {
+    pairs.push(["Read-only access", f.scope]);
+  } else if (external) {
     pairs.push(["Repository", f.repository]);
     if (f.task) pairs.push(["Task ID", f.task]);
     pairs.push(["Issue title", f.payload.title]);
@@ -304,7 +315,9 @@ function openReview(item) {
       external ? "error" : "",
       external
         ? "This will post to GitHub. The issue may be public and notify others."
-        : "This change will be saved to your local workspace.",
+        : listing
+          ? "Fetch names and visibility from GitHub, including accessible private repositories. No task or issue will be created."
+          : "This change will be saved to your local workspace.",
     ),
   );
   if (item.remaining.length) {
@@ -320,7 +333,7 @@ function openReview(item) {
         ),
       );
   }
-  $("#approve").textContent = external ? "Approve & publish" : "Approve";
+  $("#approve").textContent = external ? "Approve & publish" : listing ? "Approve & list" : "Approve";
   $("#decline").disabled = false;
   dialog.showModal();
   // A second click on a previous step must not approve the new preview.
@@ -345,12 +358,45 @@ function report(message, error = false) {
   );
   response.replaceChildren(head);
 }
+function repositoryList(data) {
+  const group = el("div");
+  const filter = el("input");
+  filter.type = "search";
+  filter.placeholder = "Filter repositories";
+  filter.setAttribute("aria-label", filter.placeholder);
+  const count = el("strong");
+  const tools = el("div", "row filters");
+  tools.append(count, filter);
+  const list = el("div", "repoList");
+  group.append(tools, list);
+  function display() {
+    const query = filter.value.trim().toLowerCase();
+    const matches = data.filter((repo) => repo.name.toLowerCase().includes(query));
+    count.textContent = "GitHub repositories · " + (query ? matches.length + " of " : "") + data.length;
+    list.replaceChildren();
+    if (!matches.length) list.append(el("p", "caption", query ? "No matching repositories." : "No accessible repositories."));
+    for (const repo of matches) {
+      const entry = el("div", "entry");
+      const link = el("a", "body", repo.name);
+      link.href = "https://github.com/" + repo.name;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      entry.append(icon("repo"), link, el("span", "count", repo.visibility), icon("arrow"));
+      list.append(entry);
+    }
+  }
+  filter.oninput = display;
+  display();
+  return group;
+}
 function showResult({ tool, data, fields: f }) {
   const read = Array.isArray(data);
   const name = labels[tool] + " · " + (read ? data.length + " results" : f.title || f.text || data.issue);
   record(name, read ? "Read" : "Approved");
   const group = el("div");
-  if (read) {
+  if (tool === "list_repos") {
+    group.append(repositoryList(data));
+  } else if (read) {
     const tasks = tool === "list_tasks";
     group.append(
       el(
@@ -358,7 +404,9 @@ function showResult({ tool, data, fields: f }) {
         "caption",
         tasks
           ? "Tasks found (" + data.length + ")"
-          : "Notes matching “" + f.query + "” (" + data.length + ")",
+          : tool === "list_notes"
+            ? "Notes found (" + data.length + ")"
+            : "Notes matching “" + f.query + "” (" + data.length + ")",
       ),
     );
     data.forEach((item) => group.append(row(tasks ? "tasks" : "notes", item, false)));
@@ -386,6 +434,7 @@ async function submit(endpoint, body) {
   $("#send").disabled = true;
   $("#approve").disabled = $("#decline").disabled = true;
   const decision = endpoint === "decision";
+  if (decision && body.approve && review.tool === "list_repos") $("#approve").textContent = "Loading…";
   if (!decision) receipts = [];
   const original = input.value;
   if (!decision && page() === "agent")
@@ -453,6 +502,7 @@ $$("[data-mode]").forEach(
   (b) => (b.onclick = () => setMode(mode === b.dataset.mode ? "" : b.dataset.mode)),
 );
 $("#list").onclick = () => submit("action", { action: { tool: "list_tasks" } });
+$("#repos").onclick = () => submit("action", { action: { tool: "list_repos" } });
 $("#newIssue").onclick = () => {
   if (busy || !board.repo) return;
   $("#destination").textContent = board.repo;

@@ -6,7 +6,7 @@ Deskcheck is a single-user browser app and CLI. It protects the integrity of a l
 
 - **Trusted** — the operator, local browser and its extensions, OS, Python installation, application code, local database permissions, environment configuration and operator-managed local model server. Run a local model without cloud forwarding or plugins.
 - **Untrusted** — natural-language instructions, model output, text inside tasks and notes, and API response bodies. The model may propose malicious actions even when it follows the JSON schema.
-- **Outbound** — GitHub receives a reviewed title and optional description, the configured repository path, standard request metadata and authentication. Direct issue drafts bypass the model. The local inference service sees natural-language requests and tool definitions.
+- **Outbound** — GitHub issue creation sends the reviewed title and optional description to the configured repository. Approved repository browsing uses a separate authenticated GET request to the fixed `/user/repos` endpoint with pagination. Direct issue drafts and repository browsing bypass the model.
 
 ## Attack paths and controls
 
@@ -23,6 +23,8 @@ Deskcheck is a single-user browser app and CLI. It protects the integrity of a l
 Direct issue drafts use a single-use approval without a persistent task claim. A timeout consumes that approval and Deskcheck never retries it automatically. A new draft can duplicate an issue, so check the repository first. Descriptions allow line breaks and GitHub Markdown. Check links, mentions, secrets and automation triggers before approving.
 
 ## Local browser boundary
+
+The repository lookup can show private, organization and collaborator repository names allowed by the active credential. The browser requests separate approval before fetching this list. Only validated names and visibility labels go to the results panel. No repository descriptions or contents enter the prompt. Activity records the count. The lookup cannot post an issue or create a task.
 
 The server binds to IPv4 loopback. It checks the Host header and requires same-origin JSON POSTs with an exact Origin and a random per-process anti-CSRF header. Browser policy blocks embedding, external scripts and third-party assets. Only named static files are served. Workspace data is excluded from browser caches. Activity lives in tab memory. The landscape preference is stored locally.
 

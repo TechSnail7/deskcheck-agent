@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import planner, workspace
+from .commands import browser_plan
 from .github import GitHub, GitHubCLI
 from .review import Reviews, direct_action
 
@@ -42,7 +43,7 @@ class Server(ThreadingHTTPServer):
         if not isinstance(body, dict):
             raise ValueError("Expected a JSON object.")
         if path == "/api/plan" and set(body) == {"request"}:
-            actions = planner.propose(body["request"], self.model, self.model_port)
+            actions = browser_plan(body["request"], self.model, self.model_port)
         elif path == "/api/action" and set(body) == {"action"}:
             actions = direct_action(body["action"])
         else:
@@ -56,7 +57,7 @@ class Server(ThreadingHTTPServer):
                 github = self.reviews.github
                 return {
                     "tasks": workspace.execute_local(db, planner.Action("list_tasks")),
-                    "notes": workspace.execute_local(db, planner.Action("search_notes", "")),
+                    "notes": workspace.execute_local(db, planner.Action("list_notes")),
                     "online": self.online(), "model": self.model,
                     "repo": github.repo if github else None,
                 }

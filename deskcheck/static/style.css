@@ -768,6 +768,20 @@ input[type="checkbox"] {
   overflow-wrap: anywhere;
 }
 #newIssue {
-  grid-column: 1 / -1;
   color: var(--ink);
+}
+.repoList {
+  max-height: min(48vh, 430px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.repoList .entry {
+  color: var(--soft);
+  align-items: center;
+}
+.repoList a:hover {
+  text-decoration: underline;
+}
+#repos svg {
+  color: #7055ca;
 }

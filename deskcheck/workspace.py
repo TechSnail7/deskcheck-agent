@@ -48,6 +48,8 @@ def execute_local(db, action, expected_title=None):
         if action.tool == "save_note":
             row = db.execute("INSERT INTO notes(text) VALUES (?)", (value,))
             return {"saved_note": row.lastrowid}
+        if action.tool == "list_notes":
+            return [dict(row) for row in db.execute("SELECT * FROM notes ORDER BY id DESC LIMIT 50")]
         if action.tool == "search_notes":
             rows = db.execute("""
                 SELECT * FROM notes WHERE instr(lower(text), lower(?)) > 0

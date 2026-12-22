@@ -10,6 +10,7 @@ TOOLS = {
     "list_tasks": None,
     "complete_task": ("id", None),
     "save_note": ("text", 1000),
+    "list_notes": None,
     "search_notes": ("query", 80),
     "publish_task": ("id", None),
 }
@@ -101,6 +102,7 @@ Add a task to fix the build -> {"actions":[{"tool":"add_task","title":"Fix the b
 Show tasks -> {"actions":[{"tool":"list_tasks"}]}
 Finish task 3 -> {"actions":[{"tool":"complete_task","id":3}]}
 Remember that QA owns signoff -> {"actions":[{"tool":"save_note","text":"QA owns signoff"}]}
+List notes -> {"actions":[{"tool":"list_notes"}]}
 Find notes about QA -> {"actions":[{"tool":"search_notes","query":"QA"}]}
 """
 

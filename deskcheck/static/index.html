@@ -46,7 +46,7 @@
         <div class="wrap">
           <div class="intro">
             <h1>How can I help today?<span data-icon="spark"></span></h1>
-            <p>Manage tasks, capture notes, and review actions in one place.</p>
+            <p>Manage tasks, capture notes, and browse your GitHub repositories.</p>
           </div>
           <form id="composer">
             <div id="mode" hidden></div>
@@ -56,7 +56,7 @@
               rows="2"
               maxlength="2000"
               required
-              placeholder="Ask Deskcheck to do something…"
+              placeholder="Try “List my GitHub repos” or “Show my notes”…"
             ></textarea>
             <div class="row">
               <button class="assurance" type="button" data-icon="shield">
@@ -72,6 +72,7 @@
             <button data-mode="save_note" data-icon="pen">Save note</button>
             <button data-mode="search_notes" data-icon="search">Find notes</button>
             <button id="list" data-icon="list">List tasks</button>
+            <button id="repos" data-icon="repo" hidden>List repos</button>
             <button id="newIssue" data-icon="issue" hidden>New GitHub issue</button>
           </div>
           <div id="response" hidden aria-live="polite"></div>

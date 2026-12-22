@@ -1,4 +1,4 @@
-"""The only outbound integration. One fixed host, method and path shape."""
+"""Fixed GitHub endpoints for reading repositories and publishing issues."""
 
 import http.client
 import json
@@ -21,6 +21,33 @@ def issue_number(number):
     return number
 
 
+def list_repositories(github):
+    """Read all pages and keep only validated names and visibility."""
+    repos = {}
+    page = 1
+    while True:
+        rows = github.repository_page(page)
+        if not isinstance(rows, list) or len(rows) > 100:
+            raise ValueError("Invalid repository list.")
+        before = len(repos)
+        for item in rows:
+            name = item["full_name"]
+            check_repo(name)
+            visibility = item.get("visibility")
+            if visibility not in ("private", "internal", "public"):
+                visibility = "private" if item.get("private") else "public"
+            repos[name] = {"name": name, "visibility": visibility}
+        if len(rows) < 100:
+            return list(repos.values())
+        if len(repos) == before:
+            raise ValueError("Repeated page from GitHub.")
+        page += 1
+
+
+def repository_path(page):
+    return f"user/repos?per_page=100&sort=full_name&direction=asc&page={page}"
+
+
 @dataclass(frozen=True)
 class GitHubCLI:
     """Use the existing gh session. No CLI arguments come from issue text."""
@@ -33,6 +60,16 @@ class GitHubCLI:
         if not path:
             raise ValueError("Install GitHub CLI and sign in first.")
         object.__setattr__(self, "executable", path)
+
+    def repository_page(self, page):
+        result = subprocess.run(
+            [self.executable, "api", "--hostname", "github.com", "--method", "GET",
+             repository_path(page), "--jq", "[.[] | {full_name,visibility,private}]"],
+            stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=30,
+            env={**os.environ, "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"},
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return json.loads(result.stdout)
 
     def post_issue(self, title, body=""):
         payload = {"title": title}
@@ -61,6 +98,21 @@ class GitHub:
         if not token:
             raise ValueError("Check DESKCHECK_REPO and DESKCHECK_TOKEN.")
         return cls(repo, token)
+
+    def repository_page(self, page):
+        conn = http.client.HTTPSConnection("api.github.com", timeout=20)
+        try:
+            conn.request("GET", "/" + repository_path(page), headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "deskcheck-agent",
+                "Authorization": f"Bearer {self.token}",
+            })
+            response = conn.getresponse()
+            if response.status != 200:
+                raise ValueError("Repository listing unavailable.")
+            return json.loads(response.read(4 * 1024 * 1024))
+        finally:
+            conn.close()
 
     def post_issue(self, title, body=""):
         payload = {"title": title}

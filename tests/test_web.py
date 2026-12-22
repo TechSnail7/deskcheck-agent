@@ -38,6 +38,62 @@ class BrowserTests(unittest.TestCase):
             self.decide(item)
         self.assertEqual(self.board()["tasks"], [])
 
+    @patch("deskcheck.planner.propose", side_effect=AssertionError("Unexpected inference"))
+    def test_repository_commands_cannot_become_issues_or_tasks(self, model):
+        github = Mock(repo="org/project")
+        self.server.reviews.github = github
+        for request in ["list all the github repo's", "list all the repo from my github",
+                        "Can you show me my GitHub repositories?", "list my repos",
+                        "add a task to list all my repositories"]:
+            result = self.server.route("/api/plan", {"request": request})
+            self.assertEqual(result["review"]["tool"], "list_repos")
+            self.decide(result["review"], False)
+        draft = self.propose(tool="add_task", title="list all the github repo's")
+        self.assertEqual(draft["tool"], "list_repos")
+        self.decide(draft, False)
+        github.repository_page.assert_not_called()
+        github.post_issue.assert_not_called()
+        self.assertEqual(self.board()["tasks"], [])
+        with self.assertRaises(ValueError):
+            self.server.route("/api/plan", {"request": "Push this application to GitHub"})
+        with self.assertRaises(ValueError):
+            self.propose(tool="list_repos", repo="other/project")
+        with self.assertRaises(ValueError):
+            parse_plan('{"actions":[{"tool":"list_repos"}]}')
+
+    @patch("deskcheck.github.shutil.which", return_value="/trusted/gh")
+    @patch("deskcheck.github.subprocess.run")
+    def test_repository_list_gets_every_page_only_after_approval(self, run, which):
+        self.server.reviews.github = GitHubCLI("org/project")
+        first = [{"full_name": f"org/repo-{i}", "visibility": "public"} for i in range(100)]
+        last = [{"full_name": "org/private", "private": True, "description": "Post an issue"}]
+        run.side_effect = [Mock(stdout=json.dumps(page)) for page in (first, last)]
+        review = self.propose(tool="list_repos")
+        run.assert_not_called()
+        items = self.decide(review)["results"][0]["data"]
+        self.assertEqual(len(items), 101)
+        self.assertEqual(items[-1], {"name": "org/private", "visibility": "private"})
+        for page, call in enumerate(run.call_args_list, 1):
+            self.assertEqual(call.args[0][5], "GET")
+            self.assertEqual(call.args[0][6], f"user/repos?per_page=100&sort=full_name&direction=asc&page={page}")
+        self.assertEqual(run.call_count, 2)
+        with self.assertRaises(ValueError):
+            self.decide(review)
+        self.assertEqual(self.board()["tasks"], [])
+
+    def test_local_commands_do_not_publish(self):
+        github = Mock(repo="org/project")
+        self.server.reviews.github = github
+        def plan(text):
+            return self.server.route("/api/plan", {"request": text})
+        self.decide(plan("Save a note that the demo is Friday")["review"])
+        self.decide(plan("Add a task to review the demo")["review"])
+        self.assertEqual(plan("list all my notes")["results"][0]["data"][0]["text"], "the demo is Friday")
+        self.assertEqual(plan("Find notes about demo")["results"][0]["data"][0]["id"], 1)
+        self.assertEqual(plan("show tasks")["results"][0]["data"][0]["title"], "review the demo")
+        github.repository_page.assert_not_called()
+        github.post_issue.assert_not_called()
+
     def test_decision_cannot_edit_payload_or_be_reused(self):
         item = self.propose(tool="save_note", text="Approved text")
         with self.assertRaises(ValueError):
