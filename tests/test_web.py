@@ -117,7 +117,7 @@ class BrowserTests(unittest.TestCase):
     def test_separate_approval_for_each_step(self, propose):
         propose.return_value = (Action("add_task", "Check"), Action("list_tasks"),
                                 Action("save_note", "Pending"))
-        first = self.server.route("/api/plan", {"request": "Check and remember"})["review"]
+        first = self.server.route("/api/plan", {"request": "Add a task to check and then list tasks and save a note"})["review"]
         self.assertEqual(len(first["remaining"]), 2)
         result = self.decide(first)
         self.assertEqual(result["results"][1]["data"][0]["title"], "Check")
@@ -125,7 +125,7 @@ class BrowserTests(unittest.TestCase):
         self.assertNotEqual(first["ticket"], result["review"]["ticket"])
         self.decide(result["review"], False)
         self.assertFalse(self.board()["notes"])
-        propose.assert_called_once_with("Check and remember", "local", 8080)
+        propose.assert_called_once_with("Add a task to check and then list tasks and save a note", "local", 8080)
 
     def test_publication_only_from_explicit_button_with_review(self):
         self.decide(self.propose(tool="add_task", title="Ship feature"))

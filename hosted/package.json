@@ -1,0 +1,22 @@
+{
+  "name": "hosted",
+  "version": "1.0.0",
+  "description": "",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node --test test.cjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@mlc-ai/web-llm": "^0.2.89",
+    "fflate": "^0.8.4",
+    "jspdf": "^4.2.1"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

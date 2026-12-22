@@ -112,30 +112,41 @@ def propose(request, model, port, publish_id=None):
     prompt = SYSTEM
     if publish_id is not None:
         prompt += f"To publish task {publish_id} to GitHub, use only publish_task with id {publish_id}."
+    raw = complete(model, port, prompt, request, schema(publish_id))
+    return parse_plan(raw, publish_id)
+
+
+def complete(model, port, prompt, request, structure=None, tokens=1024, thinking=False):
+    """Local inference only. The caller chooses how to validate the result."""
     data = {
         "model": model,
         "messages": [{"role": "system", "content": prompt},
                      {"role": "user", "content": request}],
-        "temperature": 0,
-        "max_tokens": 1024,
-        "response_format": {"type": "json_schema",
-                            "json_schema": {"name": "plan", "schema": schema(publish_id)}},
+        "temperature": 0 if structure else 0.35,
+        "max_tokens": tokens,
+        "chat_template_kwargs": {"enable_thinking": thinking},
     }
+    if structure:
+        data["response_format"] = {"type": "json_schema",
+                                   "json_schema": {"name": "plan", "schema": structure}}
     # Direct loopback connection. No proxy, redirects, API key or stored content.
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=120 if structure else 300)
     try:
         conn.request("POST", "/v1/chat/completions", json.dumps(data),
                      {"Content-Type": "application/json"})
         response = conn.getresponse()
         if response.status != 200:
             raise ValueError(f"Local model returned HTTP {response.status}.")
-        raw = response.read(65537)
-        if len(raw) > 65536:
+        raw = response.read(262145)
+        if len(raw) > 262144:
             raise ValueError("Oversized model response.")
         result = json.loads(raw, object_pairs_hook=unique_keys)
         choice = result["choices"][0]
         if choice["finish_reason"] != "stop":
-            raise ValueError("Incomplete model response.")
-        return parse_plan(choice["message"]["content"], publish_id)
+            raise ValueError("The model ran out of space. Try a smaller request or a larger local model.")
+        content = choice["message"]["content"]
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("The local model returned an empty response.")
+        return content.strip()
     finally:
         conn.close()

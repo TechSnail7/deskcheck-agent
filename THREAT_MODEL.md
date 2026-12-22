@@ -4,6 +4,8 @@ Deskcheck is a single-user browser app and CLI. It protects the integrity of a l
 
 ## Trust boundaries
 
+The public Vercel build is a separate browser-only deployment. It includes no owner credentials, database or private API. Visitors control their own browser storage and approvals. These are UI safeguards, not server authentication. The site trusts its hosting provider, browser extensions and model runtime. Loading WebLLM fetches weights and WebAssembly from external hosts after consent. Those hosts can see download metadata. Public GitHub queries disclose the approved username. Do not use shared devices for confidential work. Generated HTML runs in a sandboxed iframe with temporary storage and a restrictive content policy. Review downloaded source before opening it outside the preview.
+
 - **Trusted** — the operator, local browser and its extensions, OS, Python installation, application code, local database permissions, environment configuration and operator-managed local model server. Run a local model without cloud forwarding or plugins.
 - **Untrusted** — natural-language instructions, model output, text inside tasks and notes, and API response bodies. The model may propose malicious actions even when it follows the JSON schema.
 - **Outbound** — GitHub issue creation sends the reviewed title and optional description to the configured repository. Approved repository browsing uses a separate authenticated GET request to the fixed `/user/repos` endpoint with pagination. Direct issue drafts and repository browsing bypass the model.
@@ -28,11 +30,17 @@ The repository lookup can show private, organization and collaborator repository
 
 The server binds to IPv4 loopback. It checks the Host header and requires same-origin JSON POSTs with an exact Origin and a random per-process anti-CSRF header. Browser policy blocks embedding, external scripts and third-party assets. Only named static files and registered builds are served. Workspace data is excluded from browser caches. Activity lives in tab memory. The landscape preference is stored locally.
 
-## Local builds
+## Files and generated code
 
-To-do builds require a direct request and approval. The model cannot supply code, a command or a file path. The builder escapes the display title, selects fixed theme values and assembles bundled HTML, CSS and JavaScript. Each build uses a new browser storage key and an exclusive file in the database's sibling `.apps` directory. Existing files are never overwritten.
+The planning call sees the request and whether a file is attached. Only the local generation call can receive extracted text. Document contents may contain malicious instructions. They can influence the answer, but the generation path has no tool interface. It can propose one local output or return plain text. Only the separate workspace path can propose database changes. Filenames never select host paths. The browser displays model output using text nodes.
 
-The server checks a 64-character content ID, its registration in this workspace and the file digest before serving it. The app page allows its embedded script by hash and blocks network connections. Browser storage keys separate lists for convenience, with no isolation against other trusted scripts on the same origin. Downloaded files run under the browser's local file policies. Store confidential data elsewhere.
+Uploads are bounded to 8 MB. DOCX screening limits decompressed size and rejects common macro, active object, field and external resource patterns. Word conversion uses a temporary copy, a separate read-only Word session and disabled macros. The portable fallback extracts text. These checks cannot make arbitrary documents safe. Malformed files can exploit parsers, consume resources or trigger unexpected application behavior. Use trusted files and keep Python libraries and Word patched. Treat generated CSV formulas and document links as untrusted.
+
+After approval the server saves a new file using a content digest and exclusive creation. It verifies registration and digest on retrieval. ZIP entries must have bounded relative names. Python source is syntax checked. Neither syntax checks nor paths establish safety. Inspect source, setup commands and dependencies before running anything.
+
+The preview has a sandboxed iframe and an HTTP sandbox policy allowing scripts with an opaque origin. CSP blocks fetch, external scripts, forms and nested frames. A wrapper accepts bounded storage messages from that frame only and chooses the key from the registered app ID. Scripts can still mislead users, consume resources, navigate their own frame or lose state. Keep secrets out of previews. Downloads leave the preview sandbox. The local model server is a separate trusted loopback service, so restrict its access and avoid untrusted sites while it runs.
+
+## Approval lifecycle
 
 The server retains the reviewed action and its remaining plan. The browser returns only a random ticket and a boolean decision. Tickets expire after five minutes and are consumed under a lock before execution. A rejected, reused, changed or expired decision cannot execute the pending change. Closing a tab leaves any pending ticket unused until expiry. The next write requires a fresh ticket.
 

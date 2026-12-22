@@ -8,3 +8,6 @@ __pycache__/
 .pytest_cache/
 .coverage
 *.apps/
+node_modules/
+hosted/dist/
+.vercel/

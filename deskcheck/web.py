@@ -1,8 +1,6 @@
 """Loopback-only browser interface. Run with python -m deskcheck.web."""
 
 import argparse
-import base64
-import hashlib
 import http.client
 import json
 import re
@@ -12,13 +10,14 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import builder, planner, workspace
+from . import builder, documents, planner, workspace
 from .commands import browser_plan
 from .github import GitHub, GitHubCLI
 from .review import Reviews, direct_action
 
 STATIC = Path(__file__).with_name("static")
-FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+FILES = {"/preview.js": ("preview.js", "text/javascript"),
+         "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/style.css": ("style.css", "text/css"), "/hills.svg": ("hills.svg", "image/svg+xml")}
 
 
@@ -45,8 +44,9 @@ class Server(ThreadingHTTPServer):
     def route(self, path, body):
         if not isinstance(body, dict):
             raise ValueError("Expected a JSON object.")
-        if path == "/api/plan" and set(body) == {"request"}:
-            actions = browser_plan(body["request"], self.model, self.model_port)
+        if path == "/api/plan" and set(body) in ({"request"}, {"request", "attachment"}):
+            item = documents.attachment(body["attachment"]) if "attachment" in body else None
+            actions = browser_plan(body["request"], self.model, self.model_port, item)
         elif path == "/api/action" and set(body) == {"action"}:
             actions = direct_action(body["action"])
         else:
@@ -60,7 +60,7 @@ class Server(ThreadingHTTPServer):
                 github = self.reviews.github
                 return {
                     "builds": [dict(row) for row in db.execute(
-                        "SELECT id, title FROM builds ORDER BY rowid DESC LIMIT 20")],
+                        "SELECT id, title, ext FROM builds ORDER BY rowid DESC LIMIT 20")],
                     "tasks": workspace.execute_local(db, planner.Action("list_tasks")),
                     "notes": workspace.execute_local(db, planner.Action("list_notes")),
                     "online": self.online(), "model": self.model,
@@ -75,7 +75,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Keep requests out of logs.
 
-    def respond(self, status, data, mime="application/json", *, app=False, download=False):
+    def respond(self, status, data, mime="application/json", *, preview=False, download=None):
         if not isinstance(data, bytes):
             data = json.dumps(data).encode()
         self.send_response(status)
@@ -86,28 +86,43 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         policy = "default-src 'self'; img-src 'self' data:; "
-        if app:
-            # Allow only the embedded script of the verified build. No network access.
-            script = data.split(b"<script>", 1)[1].split(b"</script>", 1)[0]
-            digest = base64.b64encode(hashlib.sha256(script).digest()).decode("ascii")
-            policy = f"default-src 'none'; script-src 'sha256-{digest}'; style-src 'unsafe-inline'; "
-            if download:
-                self.send_header("Content-Disposition", 'attachment; filename="todo.html"')
+        if download:
+            self.send_header("Content-Disposition", f'attachment; filename="{download}"')
+            policy = "sandbox; default-src 'none'; "
+        if preview:
+            # Generated JavaScript always receives a unique opaque origin.
+            policy = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
+                      "style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; "
+                      "frame-ancestors 'self'; ")
+            self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        else:
+            policy += "frame-ancestors 'none'; "
         self.send_header("Content-Security-Policy", policy +
-                         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
+                         "base-uri 'none'; form-action 'none'; object-src 'none'")
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
         if self.headers.get("Host") != self.server.host:
             return self.respond(404, {})
-        match = re.fullmatch(r"/apps/([0-9a-f]{64})(/download)?", self.path)
+        match = re.fullmatch(r"/apps/([0-9a-f]{64})(/download|/preview)?", self.path)
         if match:
             with closing(workspace.connect(self.server.db)) as db:
                 app = builder.read_build(db, match[1])
             if not app:
                 return self.respond(404, {})
-            return self.respond(200, app, "text/html", app=True, download=bool(match[2]))
+            title, ext, data = app
+            if match[2] == "/download":
+                name = re.sub(r"[^a-zA-Z0-9_-]+", "-", title).strip("-")[:64] or "deskcheck"
+                return self.respond(200, data, "application/octet-stream", download=f"{name}.{ext}")
+            if ext != "html":
+                return self.respond(404, {})
+            if match[2] == "/preview":
+                bridge = (STATIC / "storage.js").read_bytes()
+                # Run our storage adapter before any generated script.
+                data = b'<!doctype html><meta charset="utf-8"><script>' + bridge + b"</script>" + data
+                return self.respond(200, data, "text/html", preview=True)
+            return self.respond(200, (STATIC / "preview.html").read_bytes(), "text/html")
         if self.path not in FILES:
             return self.respond(404, {})
         filename, mime = FILES[self.path]
@@ -124,7 +139,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(403, {"error": "Request blocked. Reload the page."})
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 32768 or self.headers.get("Transfer-Encoding"):
+            limit = 12 * 1024**2 if self.path == "/api/plan" else 32768
+            if not 0 < size <= limit or self.headers.get("Transfer-Encoding"):
                 raise ValueError("Invalid request size.")
             body = json.loads(self.rfile.read(size), object_pairs_hook=planner.unique_keys)
             result = self.server.route(self.path, body)

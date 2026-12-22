@@ -2,6 +2,7 @@
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const paths = {
+  clip: "m20 12-8 8a6 6 0 0 1-8.5-8.5l9-9a4 4 0 1 1 5.7 5.7l-9.1 9.1a2 2 0 1 1-2.8-2.8l8.5-8.5",
   repo: "M5 3h14v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 19a2 2 0 0 1 2-2h14M8 3v8l3-2 3 2V3",
   issue: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   spark: "M10 3Q10 12 1 13Q10 14 10 23Q11 14 20 13Q11 12 10 3Z M19 1V7M16 4H22",
@@ -22,7 +23,9 @@ const paths = {
   check: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6",
 };
 const labels = {
-  build_app: "Build a to-do app",
+  load_model: "Enable on-device AI",
+  save_file: "Save a new file",
+  reply: "Local answer",
   add_task: "Add task",
   save_note: "Save note",
   complete_task: "Complete task",
@@ -85,6 +88,7 @@ let board = { tasks: [], notes: [] },
   review,
   toastTimer;
 let receipts = [];
+let attachedFile = null;
 const input = $("#request"),
   response = $("#response"),
   dialog = $("#review");
@@ -96,7 +100,9 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($("#toast").hidden = true), 3500);
 }
+const hosted = typeof demoRequest === "function";
 async function api(endpoint, data = {}) {
+  if (hosted) return demoRequest(endpoint, data);
   const res = await fetch("/api/" + endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Deskcheck": $("meta[name=csrf]").content },
@@ -109,18 +115,19 @@ async function api(endpoint, data = {}) {
 async function refresh() {
   board = await api("board");
   $("#newIssue").hidden = !board.repo;
-  $("#repos").hidden = !board.repo;
+  $("#repos").hidden = !board.repo && !hosted;
   if (!mode) input.placeholder = promptHint();
   $("#status").classList.toggle("online", board.online);
-  $("#status span").textContent = board.online ? "Model online" : "Model offline";
+  $("#status span").textContent = hosted ? "Browser demo" : board.online ? "Model online" : "Model offline";
   render();
 }
 function promptHint() {
-  return board.repo ? 'Try “List my GitHub repos” or “Show my notes”…' : 'Try “List tasks” or “Show my notes”…';
+  return attachedFile ? "What would you like me to do with this file?" : "Describe what you want to create or change…";
 }
 function setMode(next) {
+  if (next && attachedFile) return toast("Remove the attachment to use a workspace shortcut.");
   mode = next;
-  const [key, limit, hint] = modes[next] || ["", 2000, promptHint()];
+  const [key, limit, hint] = modes[next] || ["", 12000, promptHint()];
   $("#mode").hidden = !next;
   if (next)
     $("#mode").replaceChildren(
@@ -288,20 +295,31 @@ function render() {
   files.hidden = !home || !board.builds?.length;
   if (!files.hidden) {
     files.replaceChildren(el("h3", "", "Generated files"));
-    board.builds.forEach(({id, title}) => files.append(fileLinks(id, title)));
+    board.builds.forEach((file) => files.append(fileLinks(file)));
   }
 }
-function fileLinks(id, title) {
-  const line = el("div", "entry");
-  const open = el("a", "body", title);
-  open.href = "/apps/" + id;
-  open.target = "_blank";
-  open.rel = "noopener noreferrer";
-  open.title = "Open app in a new tab";
-  open.append(" ↗");
-  const download = el("a", "link", "Download HTML");
-  download.href = open.href + "/download";
-  download.download = "todo.html";
+function fileLinks({id, title, ext, url: blobUrl}) {
+  const line = el("div", "entry fileLine");
+  const app = ext === "html";
+  const open = el(app ? "a" : "span", "body", title);
+  const url = "/apps/" + id;
+  if (app && hosted) {
+    open.href = "#preview";
+    open.onclick = (event) => {
+      event.preventDefault();
+      demoPreview(id);
+    };
+    open.append(" · Preview ↗");
+  } else if (app) {
+    open.href = url;
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    open.title = "Open isolated app preview";
+    open.append(" ↗");
+  }
+  const download = el("a", "link", "Download " + ext.toUpperCase());
+  download.href = hosted ? blobUrl : url + "/download";
+  download.download = hosted ? title + "." + ext : "";
   line.append(icon("note"), open, download);
   return line;
 }
@@ -317,9 +335,14 @@ function openReview(item) {
   $("#reviewHeading").textContent = labels[item.tool];
   const pairs = [];
   const listing = item.tool === "list_repos";
-  const building = item.tool === "build_app";
-  if (building) {
-    pairs.push(["Name", f.title], ["Theme", f.theme], ["File", f.format], ["Features", f.features]);
+  const saving = item.tool === "save_file";
+  if (item.tool === "load_model") {
+    pairs.push(["Download", f.title], ["Privacy", f.description]);
+  } else if (saving) {
+    if (f.source) pairs.push(["Original file", f.source]);
+    pairs.push(["New file", f.title + "." + f.format]);
+    if (f.conversion) $("#reviewHeading").textContent = "Convert a copy";
+    if (f.preview) pairs.push(["Review content", f.preview]);
   } else if (listing) {
     pairs.push(["Read-only access", f.scope]);
   } else if (external) {
@@ -337,15 +360,17 @@ function openReview(item) {
     el(
       "p",
       external ? "error" : "",
-      building
-        ? "Build a new local file. Its tasks stay in this browser, separate from Deskcheck. Nothing is posted to GitHub."
+      item.tool === "load_model" ? "Requires WebGPU and enough memory. The download may take several minutes." : saving
+        ? (f.conversion ? "Only convert trusted documents. Your original stays unchanged. Text conversion may change layout."
+          : "Save a new local file. Generated code can contain errors. Inspect it before running it outside the preview.")
         : external
         ? "This will post to GitHub. The issue may be public and notify others."
         : listing
-          ? "Fetch names and visibility from GitHub, including accessible private repositories. No task or issue will be created."
+          ? (hosted ? "Fetch public repository names from api.github.com. No private access." : "Fetch names and visibility from GitHub, including accessible private repositories. No task or issue will be created.")
           : "This change will be saved to your local workspace.",
     ),
   );
+  if (saving && f.preview) details.querySelector(".fields div:last-child").classList.add("filePreview");
   if (item.remaining.length) {
     details.append(el("p", "", "Next in this request"));
     for (const next of item.remaining)
@@ -360,6 +385,8 @@ function openReview(item) {
       );
   }
   $("#approve").textContent = external ? "Approve & publish" : listing ? "Approve & list" : "Approve";
+  if (saving) $("#approve").textContent = f.conversion ? "Approve & convert" : "Approve & save";
+  if (item.tool === "load_model") $("#approve").textContent = "Approve & load";
   $("#decline").disabled = false;
   dialog.showModal();
   // A second click on a previous step must not approve the new preview.
@@ -418,11 +445,12 @@ function repositoryList(data) {
 function showResult({ tool, data, fields: f }) {
   const read = Array.isArray(data);
   const name = labels[tool] + " · " + (read ? data.length + " results" : f.title || f.text || data.issue);
-  record(name, read ? "Read" : "Approved");
+  record(name, read || tool === "reply" ? "Read" : "Approved");
   const group = el("div");
-  if (tool === "build_app") {
-    group.append(el("p", "caption", "App built. Open the title below or download the standalone file."),
-                 fileLinks(data.app, data.title));
+  if (tool === "save_file") {
+    group.append(el("p", "caption", data.notice || "Saved to your local workspace."), fileLinks(data));
+  } else if (tool === "reply") {
+    group.append(el("div", "answer", data.answer));
   } else if (tool === "list_repos") {
     group.append(repositoryList(data));
   } else if (read) {
@@ -463,16 +491,23 @@ async function submit(endpoint, body) {
   $("#send").disabled = true;
   $("#approve").disabled = $("#decline").disabled = true;
   const decision = endpoint === "decision";
+  if (decision && body.approve && review.tool === "load_model") {
+    dialog.close();
+    report("Loading on-device AI…");
+  }
   if (decision && body.approve && review.tool === "list_repos") $("#approve").textContent = "Loading…";
+  if (decision && body.approve && review.tool === "save_file") $("#approve").textContent = "Working…";
   if (!decision) receipts = [];
   const original = input.value;
   if (!decision && page() === "agent")
-    report(endpoint === "plan" ? "Planning your request…" : "Checking your request…");
+    report(endpoint === "plan" ? "Working locally… Generating code can take a few minutes." : "Checking your request…");
+  response.classList.add("working");
   try {
     const result = await api(endpoint, body);
     if (dialog.open) dialog.close();
     if (!decision && input.value === original && (endpoint === "plan" || body.action?.tool === mode)) {
       input.value = "";
+      if (endpoint === "plan") setAttachment(null);
       setMode("");
     }
     if (result.declined) {
@@ -501,6 +536,7 @@ async function submit(endpoint, body) {
     } else toast(error.message);
   } finally {
     busy = false;
+    response.classList.remove("working");
     $("#send").disabled = false;
     refresh().catch((e) => toast(e.message));
   }
@@ -514,12 +550,51 @@ dialog.oncancel = (e) => {
   e.preventDefault();
   decide(false);
 };
-$("#composer").onsubmit = (event) => {
+function setAttachment(file) {
+  if (file && (busy || !file.size || file.size > 8 * 1024 * 1024))
+    return toast(busy ? "Wait for the current request." : "Use a nonempty file up to 8 MB.");
+  attachedFile = file;
+  const tag = $("#attached");
+  tag.hidden = !file;
+  $("#attachment").value = "";
+  if (file) tag.replaceChildren(icon("note"), el("span", "", file.name),
+    iconButton("Remove attachment", "close", () => setAttachment(null)));
+  else tag.replaceChildren();
+  setMode("");
+}
+$("#attachment").onchange = (event) => setAttachment(event.target.files[0] || null);
+const composer = $("#composer");
+composer.ondragover = (event) => {
   event.preventDefault();
-  const text = input.value.trim().replace(/[\r\n]+/g, " ");
+  composer.classList.add("drag");
+};
+composer.ondragleave = () => composer.classList.remove("drag");
+composer.ondrop = (event) => {
+  event.preventDefault();
+  composer.classList.remove("drag");
+  if (event.dataTransfer.files.length === 1) setAttachment(event.dataTransfer.files[0]);
+  else toast("Drop one file at a time.");
+};
+input.onpaste = (event) => {
+  if (event.clipboardData.files.length) {
+    event.preventDefault();
+    setAttachment(event.clipboardData.files[0]);
+  }
+};
+composer.onsubmit = (event) => {
+  event.preventDefault();
+  const text = input.value.trim();
   if (!text || busy) return input.focus();
-  if (mode) submit("action", { action: { tool: mode, [modes[mode][0]]: text } });
-  else submit("plan", { request: text });
+  if (mode) return submit("action", { action: { tool: mode, [modes[mode][0]]: text.replace(/[\r\n]+/g, " ") } });
+  const file = attachedFile;
+  if (!file) return submit("plan", { request: text });
+  const reader = new FileReader();
+  reader.onerror = () => toast("Couldn't read the selected file.");
+  reader.onload = () => {
+    if (file !== attachedFile || text !== input.value.trim()) return;
+    submit("plan", {request: text, attachment: {name: file.name, base64: reader.result.split(",")[1]}});
+  };
+  reader.readAsDataURL(file);
 };
 input.onkeydown = (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -556,8 +631,10 @@ $("#settings").onclick =
     () => {
       $("#config").replaceChildren(
         fields([
-          ["Local model", board.online ? board.model + " · Online" : "Offline · Shortcuts available"],
-          ["GitHub", board.repo || "Disabled · Start with --github to enable"],
+          ["Local model", hosted ? board.model : board.online ? board.model + " · Online" : "Offline · Shortcuts available"],
+          ["GitHub", hosted ? "Public repositories only. Publishing is disabled." : board.repo || "Disabled · Start with --github to enable"],
+          ...(hosted ? [["Storage", "Tasks and notes stay in this browser. Downloads expire on reload."],
+                        ["PDF export", "Text only. Images and layout are omitted."]] : []),
         ]),
       );
       $("#preferences").showModal();

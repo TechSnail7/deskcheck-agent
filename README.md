@@ -1,70 +1,81 @@
 # Deskcheck
 
-A local workspace agent with a browser dashboard and a command-line interface. Manage tasks, keep searchable notes and publish a selected task as a GitHub issue. A local LLM proposes a plan. Python checks the entire plan and asks for approval before every change.
+**[Open the live demo](https://deskcheck-demo.vercel.app/)** · [Threat model](THREAT_MODEL.md)
 
-**Python 3.10+ · Standard library only · SQLite · Local inference with llama.cpp**
+## Browser demo
 
-## Try it in a minute
+Use the same prompt box for different kinds of work. Try “Build a flashcard app for studying Spanish”, “Draft an invitation to our product launch” or attach a Word file and ask “Convert this DOCX to PDF”. Approve each file before saving it. Click the application title to try an isolated preview.
+
+The Vercel site runs in your browser. It uses a ready browser language model when available. Otherwise it requests approval to download Qwen3.5 2B through WebLLM (roughly 1–2 GB on first use). This requires WebGPU, sufficient graphics memory and access to Hugging Face and GitHub. Use a recent desktop browser with hardware acceleration. No prompt is sent to a hosted inference API.
+
+Tasks, notes, public repository lookups and text-only DOCX-to-PDF conversion work without an AI model. Ask “List repos for octocat” to choose an account. Tasks and notes use local browser storage. Save downloads before reloading. Browser previews use temporary storage. The public version disables private GitHub access and issue publishing. Use the Python version for those integrations, native Word export and additional file formats.
+
+### Rebuild the hosted version
+
+From the repository root, run the following commands with Node.js 22.13+ or 24.
+
+```sh
+cd hosted
+npm ci --ignore-scripts
+npm run build
+npm test
+```
+
+Publish only `hosted/dist` as a static site. The build copies the shared dashboard and browser libraries without local workspaces, tokens or model weights.
+
+Ask Deskcheck to build an app, draft content, work with a file or manage your workspace. It runs a local language model and keeps approvals in the browser. A request to create something produces an answer or a file. Saving a reminder and publishing an issue are separate actions.
+
+## Run locally
+
+Use Python 3.10+ and a recent [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) server with JSON schema support. Start the model in one terminal. This example downloads [Qwen3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) on first use. Use a stronger coding model if your hardware permits.
+
+```sh
+llama-server -hf unsloth/Qwen3.5-2B-GGUF:Q4_K_M --alias local --host 127.0.0.1 --port 8080 -c 16384 -np 1 --no-webui
+```
+
+In another terminal run the following commands.
 
 ```sh
 git clone https://github.com/TechSnail7/deskcheck-agent.git
 cd deskcheck-agent
+python -m pip install -r requirements.txt
 python -m deskcheck.web
 ```
 
-Open [Deskcheck](http://127.0.0.1:8765/) on the same computer. Choose **Add task**, enter a title, select **Review** and check the preview. Choose **Approve** to save or **Decline** to stop. Local task and note shortcuts work offline. Stop the server with Ctrl+C.
+Open [Deskcheck](http://127.0.0.1:8765/). Type into the main box and press Enter. Shift+Enter adds a line. Attach one file or drop it into the box. Only use documents you trust. Review the generated content before saving. Approvals expire in five minutes and declining stops the remaining steps. Use Ctrl+C to stop the server.
 
-- **Agent** accepts natural-language requests once the model below is running. Press Enter to send. Each write gets a separate preview, including any remaining steps. Declining or pressing Escape cancels the rest.
-- **Tasks** lets you filter recent tasks, approve completion and optionally publish issues. **Notes** lets you save and search notes. Both views show up to 50 recent entries.
-- **Activity** records the latest 50 actions in this tab until reload. Tasks and notes persist in SQLite. Use **Refresh** to see changes made elsewhere.
+## What to ask
 
-The server binds only to 127.0.0.1. Keep it on a trusted single-user machine. Reviews expire after five minutes. Use `--db ./project.sqlite3` to choose a board, `--port` for the web port or `--model-port` for the model. The CLI and browser share the same default database.
+| Request | Result |
+| --- | --- |
+| Build an interactive study timer with start, pause and reset | Model-generated HTML, CSS and JavaScript with an isolated browser preview |
+| Make a Python command-line tool to count word frequencies. Include a README. | Downloadable ZIP of source files |
+| Draft a polite request to reschedule a meeting | Text in chat. Nothing is sent. |
+| Write a welcome letter as a Word document | Reviewable draft and a DOCX download |
+| Convert this Word document to PDF | Attach a DOCX and approve a local conversion |
+| Summarize this in three bullets | Attach a PDF, DOCX or plain text file for the local model |
+| Add a task to review the release and then list tasks | Reviewed task update followed by a local read |
+| Save a note that Mira owns the release | Searchable note stored in SQLite |
 
-For a terminal-only offline demo, run `python -m deskcheck --demo`. The fixed plan runs five operations in a temporary database. Type the displayed code to accept each change or press Enter to stop.
+The model chooses the output and writes the content for each request. No individual app templates are needed. For a revision, attach the previous HTML or document and describe the desired changes and output. Requests are independent. Generated files appear under **Generated files** with links to the latest 20. The database defaults to `~/.deskcheck.sqlite3` and files live beside it in a directory ending in `.apps`. Use `--db ./project.sqlite3` for another workspace. Use `--model-port` and `--model` to select a different loopback model.
 
-## Build a working to-do app
+### Practical limits
 
-Type **Create a todo application** in the existing Agent input. Check the proposed features and choose **Approve**. Open the linked title or download the self-contained HTML file. The dashboard keeps links to the latest 20 builds under **Generated files**.
+- Generation can take minutes. Small models can misunderstand requests or produce broken code. Test the result. Server, native and multi-file projects are source downloads. Deskcheck does not install dependencies, run project code on your machine or deploy services.
+- Attachments are limited to 8 MB. Model-assisted rewrites take up to 18,000 characters including the request. PDF input needs selectable text. Older DOC files must first be saved as DOCX.
+- Format-only conversion works offline for supported documents and still images. On Windows with Microsoft Word installed, DOCX to PDF uses Word. Otherwise the fallback exports text and may lose layout or images. Text output includes TXT, Markdown, CSV and JSON. PNG, JPEG and WebP can be converted to one another or PDF. Still images are flattened to RGB.
+- Task and note shortcuts also work without a model. Activity lasts for the tab session. Preview storage is scoped to each app and separate from downloads. Existing to-do files remain accessible, but earlier browser state may need to be re-entered.
 
-Try “Build a purple to-do app called Study Plan in dark mode” for a customized version. The builder supports a title, light or dark mode and teal, green, blue, purple, pink or orange accents. It assembles a fixed set of reviewed components locally. Each build includes editing, completion, filters, priorities, due dates, deletion and undo. No model or hosting service is required.
-
-Tasks live in browser storage per build. The HTML download contains the app itself. It does not include browser data. Opening the download separately starts a separate list. Clearing site storage clears saved tasks.
-
-In a terminal, run `python -m deskcheck "Create a todo application"` and approve to get the file path. To record a reminder instead, say “Add a task to create a todo application”.
-
-## Use natural language
-
-Install [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) and start `llama-server` in a separate terminal. This command downloads a [small Qwen model](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) on first use. If you already have the GGUF file, replace the `-hf` argument and its value with `-m path/to/model.gguf`.
-
-```sh
-llama-server -hf Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M --alias local --host 127.0.0.1 --port 8080 -c 4096 --no-webui
-```
-
-Refresh the browser and try “Add a task to review the release and then list tasks”. You can also run these commands from the repository root. Use the actual task ID returned by the first command.
+### Terminal examples
 
 ```sh
-python -m deskcheck "Add a task to check the onboarding links"
-python -m deskcheck "Save a note that Mira owns onboarding review"
-python -m deskcheck "Find notes about onboarding"
-python -m deskcheck "Complete task 1"
+python -m deskcheck "Build a budget calculator"
+python -m deskcheck --file letter.docx "Convert this to PDF"
 python -m deskcheck "List tasks"
-python -m deskcheck "Add a task to review the release and then list tasks"
+python -m deskcheck --demo
 ```
 
-The default database is `~/.deskcheck.sqlite3`. Pass `--db ./project.sqlite3` on each command for a separate board. Use `--port` and `--model` for a different locally hosted model with JSON schema support. Small models can miss steps. Decline an incorrect proposal and issue a simpler request.
-
-| Tool | Effect | Approval |
-| --- | --- | --- |
-| `add_task` | Store a title and return its ID | Per write |
-| `list_tasks` | Show the newest 50 tasks, including completion and issue state | Local read |
-| `complete_task` | Mark a task done after showing its ID and title | Per write |
-| `save_note` | Save a single line of up to 1,000 characters | Per write |
-| `list_notes` | Show up to 50 recent notes | Local read |
-| `search_notes` | Find up to 50 recent substring matches, ignoring ASCII case | Local read |
-| `list_repos` | Browse repositories the signed-in account can access in the browser | Approve & list |
-| `build_app` | Compile a local, standalone to-do application | Per build |
-| `publish_task` | Create one issue from an existing task title | Explicit opt-in and approval |
-| `create_issue` | Draft a title and optional description directly in the browser | Explicit opt-in and approval |
+Use `--port` to change the CLI model port. The demo runs a fixed plan in memory. Terminal approvals require an interactive prompt.
 
 ## Browse GitHub repositories and create issues
 
@@ -109,10 +120,10 @@ Only the title becomes issue content. Confirm the repository, wording and any me
 
 ## How it works
 
-1. [Browser commands](deskcheck/commands.py) route common single-step requests directly. The [planner](deskcheck/planner.py) handles more flexible or multi-step requests using a loopback model. The [builder](deskcheck/builder.py) supports standalone to-do apps. Arbitrary code execution and pushing source code are outside its scope.
+1. [Commands](deskcheck/commands.py) route explicit workspace operations. The [general workflow](deskcheck/workflow.py) selects an output, optionally extracts input, generates content and hands it to the [packager](deskcheck/builder.py) or [document codecs](deskcheck/documents.py).
 2. [Agent](deskcheck/agent.py) prepares the preview and executes approved actions. The [web server](deskcheck/web.py) stores [single-use reviews](deskcheck/review.py) in memory. A rejected action stops the remaining steps. Earlier approved changes remain saved.
 3. [Workspace](deskcheck/workspace.py) executes parameterized SQL. [GitHub](deskcheck/github.py) sends reviewed issue content to the configured destination.
-4. Results go directly to the browser or terminal. Saved text cannot feed instructions back to the model. For a follow-up, use a new request with the ID you saw.
+4. Only explicit user inputs enter generation. Model answers and file content never become executable workspace instructions.
 
 Read the [threat model](THREAT_MODEL.md) for prompt injection, credential handling, failure recovery and remaining risks.
 

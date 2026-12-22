@@ -46,7 +46,7 @@
         <div class="wrap">
           <div class="intro">
             <h1>How can I help today?<span data-icon="spark"></span></h1>
-            <p>Manage tasks, capture notes, and browse your GitHub repositories.</p>
+            <p>Build an app, draft something, or drop a file here to work with it.</p>
           </div>
           <form id="composer">
             <div id="mode" hidden></div>
@@ -54,13 +54,18 @@
               id="request"
               aria-label="Ask Deskcheck"
               rows="2"
-              maxlength="2000"
+              maxlength="12000"
               required
-              placeholder="Try “List my GitHub repos” or “Show my notes”…"
+              placeholder="Describe what you want to create or change…"
             ></textarea>
-            <div class="row">
+            <div id="attached" hidden></div>
+            <div class="row composeTools">
+              <label class="attach" data-icon="clip" title="Attach a document, text, code or image up to 8 MB">
+                <input type="file" id="attachment" aria-label="Attach a local file" />
+                <span>Attach file</span>
+              </label>
               <button class="assurance" type="button" data-icon="shield">
-                Approval required for changes
+                Changes need approval
               </button>
               <button id="send" class="primary" type="submit">
                 <span>Send</span><span data-icon="send"></span>

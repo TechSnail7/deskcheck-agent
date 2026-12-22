@@ -4,7 +4,7 @@ import json
 import secrets
 import sys
 
-from . import builder, workspace
+from . import builder, workflow, workspace
 from .github import list_repositories
 from .planner import check_text
 
@@ -25,7 +25,7 @@ def approve(operation, preview):
         return False
 
 
-READS = {"list_tasks", "list_notes", "search_notes"}
+READS = {"list_tasks", "list_notes", "search_notes", "reply"}
 
 
 def preview(db, action, github):
@@ -55,8 +55,8 @@ def preview(db, action, github):
 
 
 def execute(db, action, fields, github):
-    if isinstance(action, builder.AppBuild):
-        return builder.build(db, action)
+    if isinstance(action, workflow.Output):
+        return action.execute(db)
     if action.tool == "list_repos":
         try:
             return list_repositories(github)
@@ -89,7 +89,7 @@ def run(db, actions, github=None):
             if not approve(label, fields):
                 return False
         result = execute(db, action, fields, github)
-        if isinstance(action, builder.AppBuild):
-            result["file"] = str(builder.folder(db) / (result["app"] + ".html"))
+        if action.tool == "save_file":
+            result["file"] = str(builder.folder(db) / (result["id"] + "." + result["ext"]))
         show("Result", result)
     return True

@@ -20,9 +20,14 @@ def connect(path):
         );
         CREATE TABLE IF NOT EXISTS builds (
             id TEXT PRIMARY KEY,
-            title TEXT NOT NULL
+            title TEXT NOT NULL,
+            ext TEXT NOT NULL DEFAULT 'html'
         );
     """)
+    # Older workspaces contain standalone HTML builds without an extension column.
+    if "ext" not in {row["name"] for row in db.execute("PRAGMA table_info(builds)")}:
+        with db:
+            db.execute("ALTER TABLE builds ADD COLUMN ext TEXT NOT NULL DEFAULT 'html'")
     return db
 
 

@@ -7,7 +7,8 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
-from . import agent, builder, planner, workspace
+from . import agent, documents, planner, workspace
+from .commands import browser_plan
 from .github import GitHub
 
 
@@ -22,15 +23,18 @@ DEMO = """{"actions":[
 
 def main():
     parser = argparse.ArgumentParser(
-        prog="python -m deskcheck", description="Manage local tasks and notes with a local LLM."
+        prog="python -m deskcheck", description="Write, build apps and manage files with a local LLM."
     )
     parser.add_argument("request", nargs="?", help="One plain-English request")
+    parser.add_argument("--file", type=Path, help="Attach one local input file")
     parser.add_argument("--db", type=Path, default=Path.home() / ".deskcheck.sqlite3")
     parser.add_argument("--model", default="local", help="Local model alias")
     parser.add_argument("--port", type=int, default=8080, help="Local model server port")
     parser.add_argument("--publish", type=int, metavar="ID", help="Allow only this task to be posted")
     parser.add_argument("--demo", action="store_true", help="Try a fixed plan in memory, offline")
     args = parser.parse_args()
+    if args.file and (args.demo or args.publish is not None):
+        parser.error("Attachments are for local requests only")
     if args.demo:
         if args.request is not None or args.publish is not None:
             parser.error("--demo runs alone")
@@ -44,10 +48,15 @@ def main():
         if args.demo:
             print("Offline demo | fixed plan | temporary database")
             actions = planner.parse_plan(DEMO)
-        elif args.publish is None and (build := builder.requested_app(args.request)):
-            actions = (build,)
-        else:
+        elif args.publish is not None:
             actions = planner.propose(args.request, args.model, args.port, args.publish)
+        else:
+            item = None
+            if args.file:
+                if not args.file.is_file() or not 0 < args.file.stat().st_size <= documents.MAX_FILE:
+                    raise ValueError("Choose a nonempty input file of up to 8 MB.")
+                item = documents.Attachment(args.file.name, args.file.read_bytes())
+            actions = browser_plan(args.request, args.model, args.port, item)
         with closing(workspace.connect(":memory:" if args.demo else args.db)) as db:
             if not agent.run(db, actions, github):
                 print("Stopped. Earlier approved actions, if any, remain committed.")
