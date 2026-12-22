@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from . import agent, planner, workspace
 from .commands import repository_request
+from .builder import requested_app
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,10 @@ def direct_action(fields):
         return (IssueDraft(fields["title"], body),)
     target = fields.get("id") if fields.get("tool") == "publish_task" else None
     actions = planner.parse_plan(json.dumps({"actions": [fields]}), target)
+    if actions[0].tool == "add_task":
+        build = requested_app(actions[0].value)
+        if build:
+            return (build,)
     if actions[0].tool == "add_task" and repository_request(actions[0].value):
         return (planner.Action("list_repos"),)
     return actions

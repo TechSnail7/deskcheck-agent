@@ -7,7 +7,7 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
-from . import agent, planner, workspace
+from . import agent, builder, planner, workspace
 from .github import GitHub
 
 
@@ -44,6 +44,8 @@ def main():
         if args.demo:
             print("Offline demo | fixed plan | temporary database")
             actions = planner.parse_plan(DEMO)
+        elif args.publish is None and (build := builder.requested_app(args.request)):
+            actions = (build,)
         else:
             actions = planner.propose(args.request, args.model, args.port, args.publish)
         with closing(workspace.connect(":memory:" if args.demo else args.db)) as db:

@@ -22,6 +22,16 @@ The server binds only to 127.0.0.1. Keep it on a trusted single-user machine. Re
 
 For a terminal-only offline demo, run `python -m deskcheck --demo`. The fixed plan runs five operations in a temporary database. Type the displayed code to accept each change or press Enter to stop.
 
+## Build a working to-do app
+
+Type **Create a todo application** in the existing Agent input. Check the proposed features and choose **Approve**. Open the linked title or download the self-contained HTML file. The dashboard keeps links to the latest 20 builds under **Generated files**.
+
+Try “Build a purple to-do app called Study Plan in dark mode” for a customized version. The builder supports a title, light or dark mode and teal, green, blue, purple, pink or orange accents. It assembles a fixed set of reviewed components locally. Each build includes editing, completion, filters, priorities, due dates, deletion and undo. No model or hosting service is required.
+
+Tasks live in browser storage per build. The HTML download contains the app itself. It does not include browser data. Opening the download separately starts a separate list. Clearing site storage clears saved tasks.
+
+In a terminal, run `python -m deskcheck "Create a todo application"` and approve to get the file path. To record a reminder instead, say “Add a task to create a todo application”.
+
 ## Use natural language
 
 Install [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) and start `llama-server` in a separate terminal. This command downloads a [small Qwen model](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) on first use. If you already have the GGUF file, replace the `-hf` argument and its value with `-m path/to/model.gguf`.
@@ -52,6 +62,7 @@ The default database is `~/.deskcheck.sqlite3`. Pass `--db ./project.sqlite3` on
 | `list_notes` | Show up to 50 recent notes | Local read |
 | `search_notes` | Find up to 50 recent substring matches, ignoring ASCII case | Local read |
 | `list_repos` | Browse repositories the signed-in account can access in the browser | Approve & list |
+| `build_app` | Compile a local, standalone to-do application | Per build |
 | `publish_task` | Create one issue from an existing task title | Explicit opt-in and approval |
 | `create_issue` | Draft a title and optional description directly in the browser | Explicit opt-in and approval |
 
@@ -98,7 +109,7 @@ Only the title becomes issue content. Confirm the repository, wording and any me
 
 ## How it works
 
-1. [Browser commands](deskcheck/commands.py) route common single-step requests directly. The [planner](deskcheck/planner.py) handles more flexible or multi-step requests using a loopback model. Actions are validated before execution. A task is a saved reminder. Deskcheck does not execute arbitrary code, build applications or push code to GitHub.
+1. [Browser commands](deskcheck/commands.py) route common single-step requests directly. The [planner](deskcheck/planner.py) handles more flexible or multi-step requests using a loopback model. The [builder](deskcheck/builder.py) supports standalone to-do apps. Arbitrary code execution and pushing source code are outside its scope.
 2. [Agent](deskcheck/agent.py) prepares the preview and executes approved actions. The [web server](deskcheck/web.py) stores [single-use reviews](deskcheck/review.py) in memory. A rejected action stops the remaining steps. Earlier approved changes remain saved.
 3. [Workspace](deskcheck/workspace.py) executes parameterized SQL. [GitHub](deskcheck/github.py) sends reviewed issue content to the configured destination.
 4. Results go directly to the browser or terminal. Saved text cannot feed instructions back to the model. For a follow-up, use a new request with the ID you saw.

@@ -3,6 +3,7 @@
 import re
 
 from . import planner
+from .builder import requested_app
 
 
 def normalize(text):
@@ -26,6 +27,9 @@ def repository_request(text):
 
 def browser_plan(request, model, port):
     planner.check_text(request, 2000)
+    build = requested_app(request)
+    if build:
+        return (build,)
     if repository_request(request):
         return (planner.Action("list_repos"),)
 

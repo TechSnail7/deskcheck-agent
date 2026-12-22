@@ -18,6 +18,10 @@ def connect(path):
             id INTEGER PRIMARY KEY,
             text TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS builds (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL
+        );
     """)
     return db
 

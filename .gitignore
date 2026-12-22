@@ -7,3 +7,4 @@ __pycache__/
 *.gguf
 .pytest_cache/
 .coverage
+*.apps/

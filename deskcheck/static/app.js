@@ -22,6 +22,7 @@ const paths = {
   check: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6",
 };
 const labels = {
+  build_app: "Build a to-do app",
   add_task: "Add task",
   save_note: "Save note",
   complete_task: "Complete task",
@@ -283,6 +284,26 @@ function render() {
   $("#panels").replaceChildren(
     ...(home ? [panel("tasks", true), panel("notes", true)] : [panel(current, false)]),
   );
+  const files = $("#builds");
+  files.hidden = !home || !board.builds?.length;
+  if (!files.hidden) {
+    files.replaceChildren(el("h3", "", "Generated files"));
+    board.builds.forEach(({id, title}) => files.append(fileLinks(id, title)));
+  }
+}
+function fileLinks(id, title) {
+  const line = el("div", "entry");
+  const open = el("a", "body", title);
+  open.href = "/apps/" + id;
+  open.target = "_blank";
+  open.rel = "noopener noreferrer";
+  open.title = "Open app in a new tab";
+  open.append(" ↗");
+  const download = el("a", "link", "Download HTML");
+  download.href = open.href + "/download";
+  download.download = "todo.html";
+  line.append(icon("note"), open, download);
+  return line;
 }
 function fields(pairs) {
   const box = el("div", "fields");
@@ -296,7 +317,10 @@ function openReview(item) {
   $("#reviewHeading").textContent = labels[item.tool];
   const pairs = [];
   const listing = item.tool === "list_repos";
-  if (listing) {
+  const building = item.tool === "build_app";
+  if (building) {
+    pairs.push(["Name", f.title], ["Theme", f.theme], ["File", f.format], ["Features", f.features]);
+  } else if (listing) {
     pairs.push(["Read-only access", f.scope]);
   } else if (external) {
     pairs.push(["Repository", f.repository]);
@@ -313,7 +337,9 @@ function openReview(item) {
     el(
       "p",
       external ? "error" : "",
-      external
+      building
+        ? "Build a new local file. Its tasks stay in this browser, separate from Deskcheck. Nothing is posted to GitHub."
+        : external
         ? "This will post to GitHub. The issue may be public and notify others."
         : listing
           ? "Fetch names and visibility from GitHub, including accessible private repositories. No task or issue will be created."
@@ -394,7 +420,10 @@ function showResult({ tool, data, fields: f }) {
   const name = labels[tool] + " · " + (read ? data.length + " results" : f.title || f.text || data.issue);
   record(name, read ? "Read" : "Approved");
   const group = el("div");
-  if (tool === "list_repos") {
+  if (tool === "build_app") {
+    group.append(el("p", "caption", "App built. Open the title below or download the standalone file."),
+                 fileLinks(data.app, data.title));
+  } else if (tool === "list_repos") {
     group.append(repositoryList(data));
   } else if (read) {
     const tasks = tool === "list_tasks";

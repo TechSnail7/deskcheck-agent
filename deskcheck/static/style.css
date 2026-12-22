@@ -785,3 +785,12 @@ input[type="checkbox"] {
 #repos svg {
   color: #7055ca;
 }
+#builds {
+  margin-top: 28px;
+}
+#builds h3 {
+  margin-bottom: 12px;
+}
+#builds .entry, #response .entry {
+  overflow-wrap: anywhere;
+}

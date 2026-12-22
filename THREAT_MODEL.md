@@ -26,7 +26,13 @@ Direct issue drafts use a single-use approval without a persistent task claim. A
 
 The repository lookup can show private, organization and collaborator repository names allowed by the active credential. The browser requests separate approval before fetching this list. Only validated names and visibility labels go to the results panel. No repository descriptions or contents enter the prompt. Activity records the count. The lookup cannot post an issue or create a task.
 
-The server binds to IPv4 loopback. It checks the Host header and requires same-origin JSON POSTs with an exact Origin and a random per-process anti-CSRF header. Browser policy blocks embedding, external scripts and third-party assets. Only named static files are served. Workspace data is excluded from browser caches. Activity lives in tab memory. The landscape preference is stored locally.
+The server binds to IPv4 loopback. It checks the Host header and requires same-origin JSON POSTs with an exact Origin and a random per-process anti-CSRF header. Browser policy blocks embedding, external scripts and third-party assets. Only named static files and registered builds are served. Workspace data is excluded from browser caches. Activity lives in tab memory. The landscape preference is stored locally.
+
+## Local builds
+
+To-do builds require a direct request and approval. The model cannot supply code, a command or a file path. The builder escapes the display title, selects fixed theme values and assembles bundled HTML, CSS and JavaScript. Each build uses a new browser storage key and an exclusive file in the database's sibling `.apps` directory. Existing files are never overwritten.
+
+The server checks a 64-character content ID, its registration in this workspace and the file digest before serving it. The app page allows its embedded script by hash and blocks network connections. Browser storage keys separate lists for convenience, with no isolation against other trusted scripts on the same origin. Downloaded files run under the browser's local file policies. Store confidential data elsewhere.
 
 The server retains the reviewed action and its remaining plan. The browser returns only a random ticket and a boolean decision. Tickets expire after five minutes and are consumed under a lock before execution. A rejected, reused, changed or expired decision cannot execute the pending change. Closing a tab leaves any pending ticket unused until expiry. The next write requires a fresh ticket.
 

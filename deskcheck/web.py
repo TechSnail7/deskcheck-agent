@@ -1,15 +1,18 @@
 """Loopback-only browser interface. Run with python -m deskcheck.web."""
 
 import argparse
+import base64
+import hashlib
 import http.client
 import json
+import re
 import secrets
 import sqlite3
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import planner, workspace
+from . import builder, planner, workspace
 from .commands import browser_plan
 from .github import GitHub, GitHubCLI
 from .review import Reviews, direct_action
@@ -56,6 +59,8 @@ class Server(ThreadingHTTPServer):
             if path == "/api/board" and not body:
                 github = self.reviews.github
                 return {
+                    "builds": [dict(row) for row in db.execute(
+                        "SELECT id, title FROM builds ORDER BY rowid DESC LIMIT 20")],
                     "tasks": workspace.execute_local(db, planner.Action("list_tasks")),
                     "notes": workspace.execute_local(db, planner.Action("list_notes")),
                     "online": self.online(), "model": self.model,
@@ -70,7 +75,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Keep requests out of logs.
 
-    def respond(self, status, data, mime="application/json"):
+    def respond(self, status, data, mime="application/json", *, app=False, download=False):
         if not isinstance(data, bytes):
             data = json.dumps(data).encode()
         self.send_response(status)
@@ -80,14 +85,30 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("Content-Security-Policy",
-                         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
-                         "form-action 'none'; object-src 'none'; img-src 'self' data:")
+        policy = "default-src 'self'; img-src 'self' data:; "
+        if app:
+            # Allow only the embedded script of the verified build. No network access.
+            script = data.split(b"<script>", 1)[1].split(b"</script>", 1)[0]
+            digest = base64.b64encode(hashlib.sha256(script).digest()).decode("ascii")
+            policy = f"default-src 'none'; script-src 'sha256-{digest}'; style-src 'unsafe-inline'; "
+            if download:
+                self.send_header("Content-Disposition", 'attachment; filename="todo.html"')
+        self.send_header("Content-Security-Policy", policy +
+                         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.headers.get("Host") != self.server.host or self.path not in FILES:
+        if self.headers.get("Host") != self.server.host:
+            return self.respond(404, {})
+        match = re.fullmatch(r"/apps/([0-9a-f]{64})(/download)?", self.path)
+        if match:
+            with closing(workspace.connect(self.server.db)) as db:
+                app = builder.read_build(db, match[1])
+            if not app:
+                return self.respond(404, {})
+            return self.respond(200, app, "text/html", app=True, download=bool(match[2]))
+        if self.path not in FILES:
             return self.respond(404, {})
         filename, mime = FILES[self.path]
         data = (STATIC / filename).read_bytes()

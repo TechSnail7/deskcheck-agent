@@ -4,7 +4,7 @@ import json
 import secrets
 import sys
 
-from . import workspace
+from . import builder, workspace
 from .github import list_repositories
 from .planner import check_text
 
@@ -55,6 +55,8 @@ def preview(db, action, github):
 
 
 def execute(db, action, fields, github):
+    if isinstance(action, builder.AppBuild):
+        return builder.build(db, action)
     if action.tool == "list_repos":
         try:
             return list_repositories(github)
@@ -86,5 +88,8 @@ def run(db, actions, github=None):
                 label = "CREATE GITHUB ISSUE (may be public and notify others)"
             if not approve(label, fields):
                 return False
-        show("Result", execute(db, action, fields, github))
+        result = execute(db, action, fields, github)
+        if isinstance(action, builder.AppBuild):
+            result["file"] = str(builder.folder(db) / (result["app"] + ".html"))
+        show("Result", result)
     return True
